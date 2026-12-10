@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 from app.chunker import split_pages_into_chunks
+from app.config import DEFAULT_CONFIG
 from app.embedding import generate_embeddings, load_embedding_model
 from app.llm import MODEL_NAME as LLM_MODEL_NAME
 from app.llm import generate_answer
@@ -80,8 +81,8 @@ def index_document(
     pdf_path: str,
     collection,
     model,
-    chunk_size: int = 800,
-    overlap: int = 100,
+    chunk_size: int = DEFAULT_CONFIG.chunk_size,
+    overlap: int = DEFAULT_CONFIG.chunk_overlap,
 ) -> dict:
     """Index a PDF into ChromaDB only if its content hash is not already present."""
     path_obj = Path(pdf_path)
@@ -145,7 +146,7 @@ def run_rag_query(
     query: str,
     collection,
     model,
-    n_results: int = 5,
+    n_results: int = DEFAULT_CONFIG.top_k,
     max_distance: float | None = None,
     apply_threshold: bool = True,
     answer_fn=generate_answer,
@@ -233,8 +234,8 @@ def _parse_args():
     parser.add_argument(
         "--n-results",
         type=int,
-        default=5,
-        help="Maximum candidate chunks to retrieve before distance filtering (default: 5).",
+        default=DEFAULT_CONFIG.top_k,
+        help=f"Maximum candidate chunks to retrieve before distance filtering (default: {DEFAULT_CONFIG.top_k}).",
     )
     parser.add_argument(
         "--max-distance",

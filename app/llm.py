@@ -1,10 +1,60 @@
-import os
-
 import requests
 
+from app.config import DEFAULT_CONFIG
 
-OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/chat")
-MODEL_NAME = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+OLLAMA_URL = DEFAULT_CONFIG.ollama_url
+MODEL_NAME = DEFAULT_CONFIG.ollama_model
+DEFAULT_TIMEOUT = DEFAULT_CONFIG.ollama_timeout
+
+
+def _derive_tags_url(chat_url: str) -> str:
+    """Derive Ollama /api/tags endpoint from a configured /api/chat URL."""
+    if chat_url.endswith("/api/chat"):
+        return chat_url[: -len("/api/chat")] + "/api/tags"
+    return chat_url.rstrip("/") + "/api/tags"
+
+
+def check_ollama_health(
+    ollama_url: str = OLLAMA_URL,
+    model_name: str = MODEL_NAME,
+    timeout: int = 5,
+) -> dict:
+    """Check whether the Ollama service is reachable and the target model is pulled."""
+    tags_url = _derive_tags_url(ollama_url)
+    try:
+        response = requests.get(tags_url, timeout=timeout)
+        response.raise_for_status()
+        payload = response.json()
+    except requests.RequestException as error:
+        return {
+            "reachable": False,
+            "model_available": False,
+            "available_models": [],
+            "error": str(error),
+        }
+    except ValueError as error:
+        return {
+            "reachable": True,
+            "model_available": False,
+            "available_models": [],
+            "error": f"Invalid JSON from Ollama tags endpoint: {error}",
+        }
+
+    models = [
+        item.get("name", "")
+        for item in (payload.get("models") or [])
+        if isinstance(item, dict) and item.get("name")
+    ]
+    model_available = any(
+        name == model_name or name.startswith(f"{model_name}:")
+        for name in models
+    )
+    return {
+        "reachable": True,
+        "model_available": model_available,
+        "available_models": models,
+        "error": None,
+    }
 
 
 SYSTEM_PROMPT_TEMPLATE = """
@@ -28,7 +78,7 @@ def generate_answer(
     response_language: str = "Turkish",
     ollama_url: str = OLLAMA_URL,
     model_name: str = MODEL_NAME,
-    timeout: int = 180,
+    timeout: int = DEFAULT_TIMEOUT,
 ) -> str:
     """Generate a grounded answer using retrieved document context."""
     if not question or not question.strip():

@@ -1,0 +1,820 @@
+{
+  "metadata": {
+    "timestamp_utc": "2026-12-10T09:12:24.445111+00:00",
+    "dataset_name": "ai_research_assistant_sample_pdf_golden_v1",
+    "total_questions": 18,
+    "top_k": 5,
+    "max_distance": 0.5,
+    "chunk_size": 800,
+    "chunk_overlap": 100,
+    "embedding_model": "paraphrase-multilingual-MiniLM-L12-v2",
+    "llm_model": "qwen2.5:3b",
+    "evaluation_mode": "full_ollama",
+    "ollama_status": {
+      "reachable": true,
+      "model_available": true,
+      "available_models": [
+        "qwen2.5:3b"
+      ],
+      "error": null
+    },
+    "indexed_documents": [
+      {
+        "status": "indexed",
+        "source": "sample.pdf",
+        "doc_hash": "071b24d133d7663cfbbef7b394eb4eaf2dcc2b5911d100169aca80a5889bc792",
+        "chunks_indexed": 30,
+        "pages_count": 6
+      }
+    ]
+  },
+  "retrieval_metrics": {
+    "top_k": 5,
+    "max_distance": 0.5,
+    "answerable_count": 14,
+    "unanswerable_count": 4,
+    "recall_at_k": 0.9286,
+    "mrr": 0.6976,
+    "hit_rate_at_k": 1.0,
+    "relevant_chunk_precision_at_k": 0.2429,
+    "avg_usable_evidence_answerable": 3.2857,
+    "avg_usable_evidence_unanswerable": 0.0,
+    "total_usable_evidence_count": 46
+  },
+  "answer_quality_metrics": {
+    "answerable_success_rate": 0.7857,
+    "avg_fact_coverage": 0.75,
+    "avg_answer_support": 0.8644,
+    "supported_answer_rate": 0.8462,
+    "citation_correctness_rate": 0.8571,
+    "unanswerable_rejection_rate": 1.0,
+    "pre_llm_threshold_rejection_rate": 1.0
+  },
+  "limitations": [
+    "Recall@K and MRR rely on substring evidence matching against Golden Dataset phrases; semantically equivalent paraphrases absent from 'relevant_evidence' are not counted.",
+    "Answer Support / Groundedness uses lexical token prefix and numeric matching against retrieved context; it cannot catch subtle logical inversions or row-column swaps inside complex tables.",
+    "Unanswerable rejection checks pre-LLM distance thresholding and Turkish/English abstention phrases; nuanced partial refusals may require manual review."
+  ],
+  "per_item_results": [
+    {
+      "id": "q01",
+      "category": "direct",
+      "question": "Ziraat Bankası kaç Uzman Yardımcısı istihdam edecektir ve çalışma ili neresidir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q01",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.3045491576194763,
+        "usable_evidence_count": 2
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Ziraat Bankası, İstanbul ilindeki Genel Müdürlük birimlerinde 150 Uzman Yardımcısı istihdam edecektir (Kaynak: sample.pdf, Sayfa: 1).\n\nBankacılık alanında Yüksek Lisans Diplomasu alan adayların, başarılı ve yedek olarak belirlenen adayların, www.ziraatbank.com.tr internet sitesinde duyurulacaktır (Kaynak: sample.pdf, Sayfa: 5).\n\nÇalışma ili İstanbul'dur (Kaynak: sample.pdf, Sayfa: 1).",
+        "fact_coverage": 1.0,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.9786,
+          "token_support": 0.9643,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              1
+            ],
+            [
+              "sample.pdf",
+              5
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              1
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 2
+      }
+    },
+    {
+      "id": "q02",
+      "category": "direct",
+      "question": "Yazılı sınav hangi tarihte, saat kaçta ve hangi iki merkezde gerçekleştirilecektir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q02",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.3333333333333333,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.26495373249053955,
+        "usable_evidence_count": 5
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Yazılı sınav 24 Ekim 2026 Cumartesi günü saat 14:00’te gerçekleştirilecektir. Bu sınav iki merkezde gerçekleşecektir: İstanbul-Anadolu ve İstanbul-Avrupa merkezlerinde (Kaynak: sample.pdf, Sayfa: 1).\n\n(Tablo ve diğer sorular için daha fazla bilgi, verilen kaynaklarla sınırlı olarak bulunmamaktadır.)",
+        "fact_coverage": 1.0,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.9217,
+          "token_support": 0.8696,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              1
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              1
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 5
+      }
+    },
+    {
+      "id": "q03",
+      "category": "direct",
+      "question": "Sınav ücreti ne kadardır ve hangi internet adresi üzerinden nasıl ödenir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q03",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.3226757049560547,
+        "usable_evidence_count": 1
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Sınav ücreti 1.000 TL kadardır. Ödeme işlemi, sınav başvurusu esnasında ÜNİVERSİTE'nin https://ziraatbankisealim.istanbul.edu.tr internet sitesi üzerinden kredi/banka kartı ile gerçekleştirilecektir. (Kaynak: sample.pdf, Sayfa: 3)",
+        "fact_coverage": 1.0,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.9684,
+          "token_support": 0.9474,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              3
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              3
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 1
+      }
+    },
+    {
+      "id": "q04",
+      "category": "direct",
+      "question": "Adaylar Sınav Giriş Belgesini hangi tarihten itibaren ve nasıl alabileceklerdir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q04",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.2,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.3041735291481018,
+        "usable_evidence_count": 5
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Adaylar Sınav Giriş Belgesini 19 Ekim 2026 Pazartesi gününden itibaren, T.C. kimlik numaralarını girerek alabileceklerdir. (Kaynak: sample.pdf, Sayfa: 3)",
+        "fact_coverage": 1.0,
+        "answer_success": true,
+        "support": {
+          "support_score": 1.0,
+          "token_support": 1.0,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              3
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              3
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 5
+      }
+    },
+    {
+      "id": "q05",
+      "category": "multi_fact",
+      "question": "Bankacılık Okulu eğitimleri hangi fakülte iş birliği ile yürütülür, eğitim sonunda hangi diploma alınır ve atama sonrası kaç yıl görev yeri değişikliği yapılamaz?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q05",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.4,
+        "relevant_chunks_found": 2,
+        "retrieved_count": 5,
+        "top_distance": 0.4926096796989441,
+        "usable_evidence_count": 2
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Bankacılık Okulu eğitimleri Ankara Üniversitesi Siyasal Bilgiler Fakültesi iş birliği ile yürütülür. Eğitim sonunda Yüksek Lisans Diplomasına sahip olunur. Atama sonrası 3 yıl süreyle görev yeri değişikliği talebinde bulunulamaz. (Kaynak: sample.pdf, Sayfa: 1)",
+        "fact_coverage": 1.0,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.904,
+          "token_support": 0.84,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              1
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              1
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 2
+      }
+    },
+    {
+      "id": "q06",
+      "category": "multi_fact",
+      "question": "Yazılı sınavda başarılı sayılmak için bölüm bazında en az yüzde kaç doğru yapılmalı, kaç puan alınmalı ve mülakata kontenjanın kaç katı aday çağrılır?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q06",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.4,
+        "relevant_chunks_found": 2,
+        "retrieved_count": 5,
+        "top_distance": 0.21588051319122314,
+        "usable_evidence_count": 5
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Kaynak: sample.pdf, Sayfa: 5'ten alınmıştır.\n\nYazılı sınavda bölüm bazında en az %50 doğru yapılmalı, 60 puan alınmalı ve mülakata 3 katı aday çağrılır.",
+        "fact_coverage": 0.75,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.95,
+          "token_support": 0.9167,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              5
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              5
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 5
+      }
+    },
+    {
+      "id": "q07",
+      "category": "multi_fact",
+      "question": "Başvurular hangi tarihler arasında yapılır, başvuru fotoğrafının formatı ne olmalıdır ve sınava girmeyen adaylara sınav ücreti iade edilir mi?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q07",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 0.6666666666666666,
+        "reciprocal_rank": 0.2,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.3335626721382141,
+        "usable_evidence_count": 5
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Kaynak: sample.pdf, Sayfa: 2\nBaşvurular 23 Eylül 2026 - 12 Ekim 2026 Pazartesi günü saat 23.59'a kadar yapılır.\n\nBaşvuruların sırasında başvuru fotoğrafının formatı JPEG olmalıdır.\n\nKaynak: sample.pdf, Sayfa: 5\nSınava girmeyen adaylara sınav ücreti iade edilmez.",
+        "fact_coverage": 0.75,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.9182,
+          "token_support": 0.8636,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              2
+            ],
+            [
+              "sample.pdf",
+              5
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              2
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 5
+      }
+    },
+    {
+      "id": "q08",
+      "category": "semantic",
+      "question": "Adayların yaş koşulu ve üniversite mezuniyet durumuyla ilgili kriterler nelerdir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q08",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 0.3333333333333333,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.42389267683029175,
+        "usable_evidence_count": 1
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Kaynak: sample.pdf, Sayfa: 2\n\nAdayların yaş koşulu ve üniversite mezuniyet durumuyla ilgili kriterler şunlardır:\n\n1. Yurt içinde ve yurt dışında devamlı görev yapmasına engel olabilecek beden veya akıl hastalığı bulunmamak.\n2. Erkek adaylar için, işe alım tarihi itibarıyla askerlik görevini tamamlamış veya erteletmiş olmak ya da askerlik yükümlülüğünden muaf tutulmuş olmak.\n3. Yazılı sınava katılacak adaylar için, aşağıdaki tabloda yer alan lisans bölümlerinden veya denkliği yetkili makamlarca tanınmış yurtdışındaki üniversitelerin ilgili lisans bölümlerinden mezun olmak ya da yazılı sınav tarihi itibarıyla mezun olmak koşuluyla son sınıfta okuyor olmak.\n\nBu kriterlerin dışında, verilen metinde adayların yaş koşulu ile ilgili kriter bulunmamaktadır.",
+        "fact_coverage": 0.3333,
+        "answer_success": false,
+        "support": {
+          "support_score": 0.803,
+          "token_support": 0.8939,
+          "numeric_support": 0.6667,
+          "unsupported_numbers": [
+            "3"
+          ],
+          "supported": false
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              2
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              2
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 1
+      }
+    },
+    {
+      "id": "q09",
+      "category": "semantic",
+      "question": "Yazılı sınav oturumuna geç kalma sınırı nedir ve adayların yanlarında su dışında yiyecek veya elektronik cihaz getirmesine izin verilir mi?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q09",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.4,
+        "relevant_chunks_found": 2,
+        "retrieved_count": 5,
+        "top_distance": 0.25797730684280396,
+        "usable_evidence_count": 5
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Yazılı sınavın oturumuna geç kalma sınırı 15 dakikadan fazla kalan adaylar olup sınava alınmayacaktır (Kayıt 3, Sayfa: 4).\n\nAdayların sınav merkezine getirmesi gereken yiyecek ve içecek dışında, girmeleri kesinlikle yasaktır (Kayıt 3, Sayfa: 4).",
+        "fact_coverage": 0.6667,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.95,
+          "token_support": 0.9167,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              4
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              4
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 5
+      }
+    },
+    {
+      "id": "q10",
+      "category": "semantic",
+      "question": "Sınav sorularına veya yazılı sınav sonucuna itiraz etmek isteyen bir aday nasıl başvurmalıdır?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q10",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.2,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.2702481746673584,
+        "usable_evidence_count": 5
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Kaynak: sample.pdf, Sayfa: 5\n\nSınav sorularına veya yazılı sınav sonucuna itiraz etmek isteyen bir aday, İstanbul Üniversitesi'nin https://ziraatbankisealim.istanbul.edu.tr internet adresi üzerinden çevrimiçi olarak erişilen form doldurularak ve sayfada yer alan süreç takip edilerek başvurmalıdır. (Kaynak: sample.pdf, Sayfa: 5)",
+        "fact_coverage": 1.0,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.9259,
+          "token_support": 0.9259,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              5
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              5
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 5
+      }
+    },
+    {
+      "id": "q11",
+      "category": "table",
+      "question": "Yazılı sınav soru dağılımı tablosuna göre Genel Kültür, Genel Yetenek ve İngilizce bölümlerinde kaçar soru vardır?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q11",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.5,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.4503352642059326,
+        "usable_evidence_count": 4
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Genel Kültür bölümünde 20 soru, Genel Yetenek bölümünde 40 soru ve İngilizce bölümünde 40 soru vardır (Kaynak: sample.pdf, Sayfa: 4).",
+        "fact_coverage": 1.0,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.9333,
+          "token_support": 0.8889,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              4
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              4
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 4
+      }
+    },
+    {
+      "id": "q12",
+      "category": "table",
+      "question": "Kontenjan dağılımı tablosunda İletişim, Tasarım ve Medya ile Çevre ve Tarımsal Sistemler gruplarının kontenjan sayıları kaçtır?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q12",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.3333333333333333,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.49283385276794434,
+        "usable_evidence_count": 1
+      },
+      "generation": {
+        "answered": true,
+        "answer": "Kaynak: sample.pdf, Sayfa: 6\n\nTablo üzerinde İletişim, Tasarım ve Medya grubu ile Çevre ve Tarımsal Sistemler grubunun kontenjan sayıları belirtilmemiştir.",
+        "fact_coverage": 0.0,
+        "answer_success": false,
+        "support": {
+          "support_score": 0.0,
+          "supported": false,
+          "unsupported_numbers": []
+        },
+        "citation": {
+          "traceable_citations": [],
+          "has_fabricated_citation": false,
+          "citation_correct": false
+        },
+        "evidence_count": 1
+      }
+    },
+    {
+      "id": "q13",
+      "category": "table",
+      "question": "Matematik Mühendisliği bölümünden mezun bir aday hangi sınav grubuna atanmaktadır?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q13",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.5297269225120544,
+        "usable_evidence_count": 0
+      },
+      "generation": {
+        "answered": false,
+        "answer": "Belgelerde bu soruyu yanıtlayabilecek yeterli ve ilgili bilgi bulunamadı.",
+        "fact_coverage": 0.0,
+        "answer_success": false,
+        "support": {
+          "support_score": 0.0,
+          "supported": false,
+          "unsupported_numbers": []
+        },
+        "citation": {
+          "traceable_citations": [],
+          "has_fabricated_citation": false,
+          "citation_correct": false
+        },
+        "evidence_count": 0
+      }
+    },
+    {
+      "id": "q14",
+      "category": "table",
+      "question": "EK-1 tablosuna göre Bilgisayar, Bilişim ve Yapay Zekâ grubunun 3. bölüm sınav konuları arasında neler yer alır?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q14",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.2513866424560547,
+        "usable_evidence_count": 5
+      },
+      "generation": {
+        "answered": true,
+        "answer": "(Kanıt 1 | Kaynak: sample.pdf | Sayfa: 6)\nBilgisayar, Bilişim ve Yapay Zekâ grubunun 3. bölüm sınav konuları:\n- Algoritma ve Programlama Mantığı\n- Veri Yapıları ve Problem Çözme\n- Veri Tabanı ve SQL\n- Yazılım Mühendisliği ve Sistem Geliştirme\n- Bilgisayar Ağları ve İşletim Sistemleri\n- Bilgi Güvenliği Temelleri\n- Veri Analitiği, Yapay Zekâ ve Makine Öğrenmesi Temelleri\n- Sistem Analizi ve Dijital Teknoloji Uygulamaları",
+        "fact_coverage": 1.0,
+        "answer_success": true,
+        "support": {
+          "support_score": 0.9846,
+          "token_support": 0.9744,
+          "numeric_support": 1.0,
+          "unsupported_numbers": [],
+          "supported": true
+        },
+        "citation": {
+          "traceable_citations": [
+            [
+              "sample.pdf",
+              6
+            ]
+          ],
+          "has_fabricated_citation": false,
+          "expected_citation_hits": [
+            [
+              "sample.pdf",
+              6
+            ]
+          ],
+          "citation_correct": true
+        },
+        "evidence_count": 5
+      }
+    },
+    {
+      "id": "q15",
+      "category": "unanswerable_missing",
+      "question": "Ziraat Bankası Uzman Yardımcılarının başlangıç aylık maaşı ve yemek yardımı tutarı ne kadardır?",
+      "answerable": false,
+      "retrieval": {
+        "id": "q15",
+        "answerable": false,
+        "retrieved_count": 5,
+        "top_distance": 0.545681893825531,
+        "usable_evidence_count": 0
+      },
+      "generation": {
+        "answered": false,
+        "answer": "Belgelerde bu soruyu yanıtlayabilecek yeterli ve ilgili bilgi bulunamadı.",
+        "rejected_properly": true,
+        "rejected_pre_llm": true,
+        "abstained_by_llm": false,
+        "citation": {
+          "traceable_citations": [],
+          "has_fabricated_citation": false,
+          "citation_correct": true
+        },
+        "evidence_count": 0
+      }
+    },
+    {
+      "id": "q16",
+      "category": "unanswerable_missing",
+      "question": "Kırmızı elma tatlısı tarifi ve fırında pişirme süresi nedir?",
+      "answerable": false,
+      "retrieval": {
+        "id": "q16",
+        "answerable": false,
+        "retrieved_count": 5,
+        "top_distance": 0.7363165616989136,
+        "usable_evidence_count": 0
+      },
+      "generation": {
+        "answered": false,
+        "answer": "Belgelerde bu soruyu yanıtlayabilecek yeterli ve ilgili bilgi bulunamadı.",
+        "rejected_properly": true,
+        "rejected_pre_llm": true,
+        "abstained_by_llm": false,
+        "citation": {
+          "traceable_citations": [],
+          "has_fabricated_citation": false,
+          "citation_correct": true
+        },
+        "evidence_count": 0
+      }
+    },
+    {
+      "id": "q17",
+      "category": "unanswerable_insufficient",
+      "question": "İkinci aşamadaki sözlü mülakat tam olarak hangi tarihte, saat kaçta ve hangi binada yapılacaktır?",
+      "answerable": false,
+      "retrieval": {
+        "id": "q17",
+        "answerable": false,
+        "retrieved_count": 5,
+        "top_distance": 0.5524221062660217,
+        "usable_evidence_count": 0
+      },
+      "generation": {
+        "answered": false,
+        "answer": "Belgelerde bu soruyu yanıtlayabilecek yeterli ve ilgili bilgi bulunamadı.",
+        "rejected_properly": true,
+        "rejected_pre_llm": true,
+        "abstained_by_llm": false,
+        "citation": {
+          "traceable_citations": [],
+          "has_fabricated_citation": false,
+          "citation_correct": true
+        },
+        "evidence_count": 0
+      }
+    },
+    {
+      "id": "q18",
+      "category": "unanswerable_insufficient",
+      "question": "Ziraat Bankası Genel Müdürlük binasının açık sokak adresi ve metro ulaşım bilgileri nelerdir?",
+      "answerable": false,
+      "retrieval": {
+        "id": "q18",
+        "answerable": false,
+        "retrieved_count": 5,
+        "top_distance": 0.6998602151870728,
+        "usable_evidence_count": 0
+      },
+      "generation": {
+        "answered": false,
+        "answer": "Belgelerde bu soruyu yanıtlayabilecek yeterli ve ilgili bilgi bulunamadı.",
+        "rejected_properly": true,
+        "rejected_pre_llm": true,
+        "abstained_by_llm": false,
+        "citation": {
+          "traceable_citations": [],
+          "has_fabricated_citation": false,
+          "citation_correct": true
+        },
+        "evidence_count": 0
+      }
+    }
+  ]
+}

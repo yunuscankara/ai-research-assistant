@@ -3,12 +3,15 @@ import os
 
 import chromadb
 
+from app.config import DEFAULT_CONFIG
 
-DEFAULT_DB_PATH = "./chroma_db"
-DEFAULT_COLLECTION_NAME = "research_documents"
+DEFAULT_DB_PATH = DEFAULT_CONFIG.db_path
+DEFAULT_COLLECTION_NAME = DEFAULT_CONFIG.collection_name
 
 
-def get_configured_max_distance(default: float = 0.50) -> float:
+def get_configured_max_distance(
+    default: float = DEFAULT_CONFIG.max_distance,
+) -> float:
     """Read configurable cosine distance threshold from RAG_MAX_DISTANCE env var."""
     raw_value = os.getenv("RAG_MAX_DISTANCE")
     if raw_value is None or not raw_value.strip():

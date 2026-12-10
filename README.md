@@ -1,239 +1,160 @@
 # AI Research Assistant
 
-A Retrieval-Augmented Generation (RAG) application that answers questions about PDF documents using semantic search, vector embeddings, and a locally running Large Language Model (LLM).
+A local Retrieval-Augmented Generation (RAG) system that extracts text and structured tables from PDF documents, indexes them persistently into ChromaDB, retrieves distance-filtered evidence, generates grounded answers via Ollama (`qwen2.5:3b`), and evaluates retrieval and answer quality against a Golden Dataset.
 
-The project combines document processing, semantic retrieval, and local AI inference to generate answers based on information retrieved from PDF documents.
+## Project Overview
 
-## Features
+AI Research Assistant allows users to index one or more PDF documents locally and ask questions over their contents with traceable source and page attribution. The project emphasizes pipeline reliability, explicit evidence/answer separation, unanswerable-query rejection, and measurable evaluation rather than blind LLM generation.
 
-- Extracts text from PDF documents
-- Splits long documents into smaller text chunks
-- Generates text embeddings using Sentence Transformers
-- Stores document embeddings in ChromaDB
-- Retrieves relevant document sections using semantic search
-- Generates answers using Ollama and Qwen2.5:3b
-- Accepts user questions through an interactive terminal interface
-- Uses retrieved document content to generate context-based answers
-- Runs the language model locally through Ollama
+Key capabilities:
+- **PDF & Table Extraction:** Uses PyMuPDF (`pymupdf`) to extract ordered text blocks and structured Markdown tables (`[TABLO]`), with automatic `pypdf` fallback and empty/failed page reporting.
+- **Turkish-Aware Chunking:** Preserves word boundaries, Turkish ordinals (`1.`, `53.`), and abbreviations while keeping every chunk within `chunk_size`.
+- **Incremental Persistence:** Stores documents in ChromaDB using SHA-256 content hashes and deterministic chunk IDs so unchanged files are not re-embedded and multiple PDFs coexist without overwriting one another.
+- **Similarity Filtering & Grounding:** Filters retrieved chunks using a configurable cosine distance threshold (`RAG_MAX_DISTANCE`), rejects low-relevance queries before calling the LLM, and verifies cited sources against retrieved evidence.
+- **Evaluation Framework:** Measures retrieval (`Recall@K`, `MRR`, `Hit Rate@K`, `Relevant Chunk Precision@K`) separately from answer quality (`Answer Support`, `Citation Correctness`, `Answerable Success Rate`, `Unanswerable Rejection Rate`).
 
-## Tech Stack
-
-- **Programming Language:** Python
-- **PDF Processing:** PyMuPDF, pypdf
-- **Text Embeddings:** Sentence Transformers
-- **Vector Database:** ChromaDB
-- **LLM Runtime:** Ollama
-- **Language Model:** Qwen2.5:3b
-- **HTTP Communication:** Requests
-
-## How It Works
-
-The application follows a basic Retrieval-Augmented Generation (RAG) pipeline.
-
-1. **PDF Text Extraction:** Extracts text from the selected PDF document.
-2. **Text Chunking:** Splits the extracted text into smaller chunks.
-3. **Embedding Generation:** Converts document chunks into numerical vector representations.
-4. **Vector Storage:** Stores the text chunks and their embeddings in ChromaDB.
-5. **Semantic Search:** Converts the user's question into an embedding and retrieves relevant document chunks.
-6. **Context Preparation:** Combines the retrieved chunks into context for the language model.
-7. **Answer Generation:** Sends the question and retrieved context to the local Qwen2.5:3b model through Ollama.
-8. **Response Display:** Prints the generated answer in the terminal.
-
-## Project Structure
+## Architecture
 
 ```text
 ai-research-assistant/
 ├── app/
 │   ├── __init__.py
-│   ├── chunker.py
-│   ├── embedding.py
-│   ├── llm.py
-│   ├── pdf_reader.py
-│   └── vector_store.py
+│   ├── config.py          # Centralized environment-backed configuration
+│   ├── pdf_reader.py      # PyMuPDF text & Markdown table extraction + pypdf fallback
+│   ├── chunker.py         # Bounded word/sentence-aware Turkish text chunking
+│   ├── embedding.py       # SentenceTransformer loader & L2-normalized embeddings
+│   ├── vector_store.py    # Persistent multi-doc ChromaDB + cosine distance filtering
+│   ├── llm.py             # Document-independent Ollama prompt, health check & inference
+│   └── evaluation.py      # Independent Retrieval & Answer Quality evaluation runner
+├── eval/
+│   ├── golden_dataset.json
+│   └── results/
+├── tests/
+│   ├── test_chunker.py
+│   ├── test_pdf_reader.py
+│   ├── test_vector_store.py
+│   ├── test_rag_pipeline.py
+│   ├── test_evaluation.py
+│   └── test_ollama_integration.py
 ├── data/
-├── main.py
+│   └── sample.pdf
+├── main.py                # CLI entrypoint for indexing and Q&A
 ├── requirements.txt
-├── test_pdf.py
-├── .gitignore
 └── README.md
 ```
 
-## Requirements
+## PDF Processing
 
-Before running the application, make sure you have:
+Document ingestion in `app/pdf_reader.py` prioritizes **PyMuPDF** (`extract_document_with_report` / `extract_pages_from_pdf`):
+- Detects tables using `page.find_tables()`, resolves vertically merged cell bounding boxes (`(birleşik hücre)`), merges split-border micro-rows, and formats tables as Markdown under a `[TABLO]` header.
+- Filters raw text blocks overlapping table bounding boxes so table content is not duplicated as unstructured text, preserving natural vertical reading order.
+- Preserves `page_number` (1-indexed), `source`, `tables_count`, and extraction method metadata.
+- Reports `empty_pages` and `failed_pages`; raises explicit errors on missing, encrypted, corrupted, or image-only (OCR-needed) PDFs.
+- Falls back automatically to `pypdf` (`_extract_with_pypdf`) if PyMuPDF fails to open or extract a document.
 
-- Python 3.10 or later
-- pip
-- Ollama
-- The Qwen2.5:3b model
-- A PDF document containing extractable text
+## RAG Pipeline
 
-## Installation
+1. **Configuration (`app/config.py`):** Centralizes defaults (`EMBEDDING_MODEL_NAME`, `OLLAMA_URL`, `OLLAMA_MODEL`, `CHROMA_DB_PATH`, `RAG_CHUNK_SIZE=800`, `RAG_CHUNK_OVERLAP=100`, `RAG_TOP_K=5`, `RAG_MAX_DISTANCE=0.50`).
+2. **Indexing (`index_document` in `main.py`):** Computes a SHA-256 hash (`compute_file_hash`). If `(source, doc_hash)` is already stored in ChromaDB, indexing and embedding are skipped. Updated files replace only their own stale chunks.
+3. **Embedding (`app/embedding.py`):** Uses `paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions, L2-normalized), preferring local HuggingFace cache when offline.
+4. **Retrieval & Thresholding (`app/vector_store.py`):** Queries top-`K` candidates using cosine distance, then filters by `max_distance`. If zero chunks pass the threshold, `run_rag_query` returns an insufficient-evidence message **without calling the LLM**.
+5. **Context Formatting & Answer Generation (`main.py`, `app/llm.py`):** Every retrieved chunk is labeled `[Kanıt i | Kaynak: <file> | Sayfa: <page>]`. A general-purpose system prompt instructs `qwen2.5:3b` to answer strictly from context, cite exact source/page headers, and refuse unsupported claims. Post-processing (`extract_traceable_citations`) lists only citations actually appearing in both the answer and retrieved evidence, keeping retrieved evidence visually separate from generated output.
 
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/yunuscankara/ai-research-assistant.git
-cd ai-research-assistant
-```
-
-### 2. Create a Virtual Environment
-
-```bash
-python3 -m venv .venv
-```
-
-Activate the virtual environment on macOS or Linux:
+### Running the CLI
 
 ```bash
 source .venv/bin/activate
+python main.py --pdf data/sample.pdf
 ```
 
-### 3. Install Dependencies
-
-Install the required Python packages:
+Useful options:
 
 ```bash
-pip install -r requirements.txt
+# Index multiple PDFs and ask a question non-interactively
+python main.py --pdf data/sample.pdf --pdf data/other.pdf -q "Sınav ücreti ne kadardır?"
+
+# Query already-indexed ChromaDB with a custom distance threshold
+python main.py --skip-index --max-distance 0.45 -q "Sınav süresi kaç dakikadır?"
 ```
 
-### 4. Set Up Ollama
+## Golden Dataset
 
-Install Ollama if it is not already installed.
+`eval/golden_dataset.json` contains **18 curated questions** grounded directly in `data/sample.pdf` (*Ziraat Bankası Uzman Yardımcısı İşe Alım Sınavı Başvuru Koşulları*):
+- **Direct factual (`direct`, 4):** Single-fact lookups (hiring count, exam date/time, fee, entry document).
+- **Multi-fact (`multi_fact`, 3):** Answers spanning multiple sentences or pages (training + diploma + 3-year lock, passing thresholds + interview multiplier, application window + photo + refund rule).
+- **Semantic (`semantic`, 3):** Paraphrased queries without exact surface wording (age/graduation criteria, late arrival & prohibited items, objection procedure).
+- **Table-based (`table`, 4):** Questions answered from extracted PDF tables (question distribution, group quotas, degree-to-group mapping, EK-1 exam topics).
+- **Unanswerable (`unanswerable_missing` & `unanswerable_insufficient`, 4):** Out-of-document questions (starting salary, apple pie recipe) and partial-overlap traps where specific details are absent (exact interview date/building, General Directorate street address/metro).
 
-Download the Qwen2.5:3b model:
+## Evaluation Metrics
+
+Implemented in `app/evaluation.py`, evaluating **Retrieval** independently of **Answer Quality**:
+
+### Retrieval Metrics (LLM-Independent)
+- **`Recall@K`:** Fraction of a question's `relevant_evidence` phrases found inside top-`K` chunks matching `expected_source` and `expected_pages`, macro-averaged across answerable questions.
+- **`MRR` (Mean Reciprocal Rank):** Mean of `1 / rank` of the first relevant chunk within top-`K`.
+- **`Hit Rate@K`:** Fraction of answerable questions retrieving at least one relevant chunk in top-`K`.
+- **`Relevant Chunk Precision@K`:** Mean fraction of top-`K` retrieved chunks that are relevant for answerable questions.
+
+### Answer Quality Metrics
+- **`Answerable Success Rate`:** Fraction of answerable questions that received a non-abstaining answer covering at least 60% of `expected_answer_facts` AND passing groundedness support.
+- **`Unanswerable Rejection Rate`:** Fraction of unanswerable questions properly rejected—either pre-LLM via similarity threshold (`Pre-LLM Threshold Rejection`) or by explicit LLM abstention.
+- **`Answer Support / Groundedness`:** Heuristic lexical stem-prefix and numeric token verification comparing the generated answer against the retrieved context blocks (`support_score >= 0.65` and zero unsupported numbers).
+- **`Citation Correctness`:** Verifies that citations in the answer trace back to retrieved evidence without fabricated pages and match `expected_source` / `expected_pages`.
+
+## Running Evaluation
+
+Evaluation runs against an isolated temporary ChromaDB so it never modifies production `./chroma_db`:
 
 ```bash
-ollama pull qwen2.5:3b
+# Retrieval-only evaluation (fast, deterministic, no Ollama needed)
+python -m app.evaluation
+
+# Full evaluation including live Ollama answer generation (when Ollama is running)
+python -m app.evaluation --run-llm
+
+# Custom threshold or top-k
+python -m app.evaluation --top-k 5 --max-distance 0.50 --output eval/results/evaluation_report.json
 ```
 
-Make sure the Ollama service is running before starting the application.
+**Interpreting results:**
+- Low `Recall@K` or `MRR` with good `Answer Support` points to a chunking or dense-retrieval gap (e.g., dense embeddings struggling on wide multi-item table rows).
+- High `Pre-LLM Threshold Rejection` on unanswerable questions shows the distance threshold blocks irrelevant queries before spending LLM inference; lowering `max_distance` reduces false positives on lexical traps but may filter valid borderline matches (`q12`/`q13`).
+- JSON reports are saved to `eval/results/evaluation_report.json` for repeatable comparison across runs.
 
-## Usage
+## Ollama Setup
 
-### 1. Add a PDF Document
+1. Install Ollama from [ollama.com](https://ollama.com).
+2. Pull the configured language model:
+   ```bash
+   ollama pull qwen2.5:3b
+   ```
+3. Ensure the Ollama service is running (`http://localhost:11434`):
+   ```bash
+   ollama serve
+   ```
+4. Verify model availability or run live integration tests:
+   ```bash
+   python -m unittest tests/test_ollama_integration.py -v
+   ```
+   *(If Ollama is not running, live Ollama tests are automatically skipped rather than failing or faking results.)*
 
-Place your PDF document inside the `data/` directory.
+## Running Tests
 
-The current application expects the following file path:
-
-```text
-data/sample.pdf
-```
-
-Make sure your PDF file is named `sample.pdf` or update the `pdf_path` variable in `main.py` to match your filename.
-
-The application requires a PDF containing extractable text. Scanned documents may require OCR before their text can be processed.
-
-### 2. Run the Application
-
-Activate your virtual environment and run:
+Run the full automated test suite (uses temporary files and temporary ChromaDB directories):
 
 ```bash
-python main.py
+python -m unittest discover -s tests -v
 ```
 
-The application will extract the PDF text, split it into chunks, generate embeddings, and store them in ChromaDB before accepting a question.
+## Known Limitations
 
-### 3. Ask a Question
-
-Enter your question when prompted by the terminal.
-
-Example:
-
-```text
-Sorunuzu yazın: Sınav kaç sorudan oluşuyor?
-```
-
-The application retrieves relevant text chunks from the document and generates an answer using the local language model.
-
-## Example
-
-**Question:**
-
-```text
-Yazılı sınav toplam kaç sorudan oluşuyor ve kaç dakika sürüyor?
-```
-
-**Answer:**
-
-```text
-Yazılı sınav toplam 140 sorudan oluşmaktadır ve toplam 160 dakikadır sürecektir.
-```
-
-This example is based on the PDF document used during development. Results depend on the document provided and the relevance of the retrieved text chunks.
-
-## Configuration
-
-### Embedding Model
-
-The project uses the following Sentence Transformers model:
-
-```text
-paraphrase-multilingual-MiniLM-L12-v2
-```
-
-The model generates multilingual text embeddings for semantic search.
-
-### Language Model
-
-The application uses:
-
-```text
-qwen2.5:3b
-```
-
-The model runs locally through Ollama.
-
-### Vector Database
-
-ChromaDB stores document chunks and their embeddings for similarity-based retrieval.
-
-The current implementation uses a persistent local ChromaDB database.
-
-## Current Limitations
-
-- The application currently processes a PDF using a configured file path.
-- Text chunking is based on character length.
-- Retrieval quality depends on the embedding model and chunking strategy.
-- Generated answers may be inaccurate or incomplete.
-- Scanned PDFs may require OCR.
-- The current implementation is designed for terminal-based interaction.
-- Document metadata and source page references can be improved.
-- The current vector-store implementation needs improvements before reliably supporting multiple documents.
-
-## Future Improvements
-
-- Support multiple PDF documents
-- Improve text chunking strategies
-- Store document names and page numbers as metadata
-- Improve retrieval quality through systematic evaluation
-- Add source page references to generated answers
-- Add conversation history
-- Build a web interface using FastAPI
-- Add automated tests
-- Improve error handling and input validation
-
-## Learning Objectives
-
-This project provides practical experience with:
-
-- Retrieval-Augmented Generation (RAG)
-- Text embeddings and vector representations
-- Semantic search
-- Vector databases
-- PDF document processing
-- Local Large Language Models
-- REST API communication
-- Python application structure
-- Integrating an LLM into a Python application
-
-## Disclaimer
-
-The generated answers depend on the quality of the source document and the relevance of the retrieved text chunks. The model may generate inaccurate or incomplete answers. Always verify important information against the original document.
+- **Dense-only retrieval on wide tables:** Dense multilingual embeddings (`paraphrase-multilingual-MiniLM-L12-v2`) can struggle on single dense table rows containing many specialized terms (e.g., matching one degree name among 7–10 listed in a single table cell). Hybrid search (BM25 + dense) and reranking are not yet implemented.
+- **No OCR for scanned PDFs:** Image-only PDFs without an extractable text layer raise a `ValueError`.
+- **Page-scoped chunking:** Chunks do not currently span across page boundaries.
+- **Heuristic evaluation limits:** Automated `Recall@K` uses normalized substring matching against Golden Dataset evidence snippets, and `Answer Support` uses lexical/numeric overlap rather than semantic NLI/human judging, so subtle logical inversions or row-column misattributions require human review.
+- **Terminal-only interface:** No web UI, FastAPI server, or conversational memory is included in the current phase.
 
 ## Author
 
 **Yunus Cankara**
-
-GitHub: https://github.com/yunuscankara

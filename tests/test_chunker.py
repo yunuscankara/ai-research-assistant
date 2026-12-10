@@ -99,6 +99,27 @@ class TestChunker(unittest.TestCase):
         self.assertEqual(chunks[1]["page_number"], 2)
         self.assertEqual(chunks[0]["source"], "doc_a.pdf")
 
+    def test_oversized_table_preserves_headers_and_complete_rows(self):
+        table_text = (
+            "[TABLO]\n"
+            "| SINAV GRUP ADI | LİSANS BÖLÜM ADI |\n"
+            "| --- | --- |\n"
+            "| Bilgisayar, Bilişim ve Yapay Zekâ | "
+            "Bilgi Güvenliği Teknolojisi, Bilgisayar Bilimleri, Bilgisayar Mühendisliği, "
+            "Bilişim Sistemleri ve Teknolojileri, Veri Bilimi ve Analitiği, Yapay Zekâ Mühendisliği |\n"
+            "| Nicel, Analitik ve Endüstri | "
+            "Ekonometri, Endüstri Mühendisliği, İstatistik, İşletme Mühendisliği, Matematik, "
+            "Matematik Mühendisliği, Yönetim Bilişim Sistemleri |"
+        )
+        chunks = split_text_into_chunks(table_text, chunk_size=350, overlap=50)
+        self.assertEqual(len(chunks), 2)
+        for chunk in chunks:
+            self.assertLessEqual(len(chunk), 350)
+            self.assertIn("| SINAV GRUP ADI | LİSANS BÖLÜM ADI |", chunk)
+        self.assertIn("Bilgisayar, Bilişim ve Yapay Zekâ", chunks[0])
+        self.assertIn("Nicel, Analitik ve Endüstri", chunks[1])
+        self.assertIn("Matematik Mühendisliği", chunks[1])
+
     def test_invalid_parameters_raise_value_error(self):
         with self.assertRaises(ValueError):
             split_text_into_chunks("test", chunk_size=0, overlap=0)

@@ -1,10 +1,15 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pymupdf
 
-from app.pdf_reader import compute_file_hash, extract_pages_from_pdf
+from app.pdf_reader import (
+    compute_file_hash,
+    extract_document_with_report,
+    extract_pages_from_pdf,
+)
 
 
 def _create_pdf(path: Path, pages_text: list[str]) -> None:
@@ -17,18 +22,92 @@ def _create_pdf(path: Path, pages_text: list[str]) -> None:
     doc.close()
 
 
+def _create_table_pdf(path: Path) -> None:
+    """Create a synthetic PDF containing a prose paragraph and a bordered 2x3 table."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 60), "Introductory paragraph outside the table.")
+
+    # Draw a 3-row x 2-column bordered table from x=72..372, y=100..190.
+    x_cols = [72, 222, 372]
+    y_rows = [100, 130, 160, 190]
+    for y in y_rows:
+        page.draw_line((x_cols[0], y), (x_cols[-1], y))
+    for x in x_cols:
+        page.draw_line((x, y_rows[0]), (x, y_rows[-1]))
+
+    cells = [
+        ["Department", "Quota"],
+        ["Engineering", "25"],
+        ["Analytics", "15"],
+    ]
+    for r_idx, row in enumerate(cells):
+        for c_idx, val in enumerate(row):
+            page.insert_text((x_cols[c_idx] + 8, y_rows[r_idx] + 20), val)
+
+    doc.save(str(path))
+    doc.close()
+
+
 class TestPdfReader(unittest.TestCase):
     def test_extract_pages_preserves_page_numbers_and_source(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             pdf_path = Path(tmp_dir) / "sample_doc.pdf"
             _create_pdf(pdf_path, ["First page text.", "", "Third page text."])
 
-            pages = extract_pages_from_pdf(str(pdf_path))
+            report = extract_document_with_report(str(pdf_path))
+            pages = report["pages"]
             self.assertEqual(len(pages), 2)
             self.assertEqual(pages[0]["page_number"], 1)
             self.assertEqual(pages[1]["page_number"], 3)
             self.assertEqual(pages[0]["source"], "sample_doc.pdf")
+            self.assertEqual(report["empty_pages"], [2])
+            self.assertEqual(report["failed_pages"], [])
             self.assertIn("First page text.", pages[0]["text"])
+
+    def test_extracts_bordered_table_as_structured_markdown(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            pdf_path = Path(tmp_dir) / "table_doc.pdf"
+            _create_table_pdf(pdf_path)
+
+            pages = extract_pages_from_pdf(str(pdf_path))
+            self.assertEqual(len(pages), 1)
+            page = pages[0]
+            self.assertTrue(page["has_tables"])
+            self.assertEqual(page["tables_count"], 1)
+            self.assertIn("[TABLO]", page["text"])
+            self.assertIn("| Department | Quota |", page["text"])
+            self.assertIn("| Engineering | 25 |", page["text"])
+            self.assertIn("| Analytics | 15 |", page["text"])
+            self.assertIn("Introductory paragraph outside the table.", page["text"])
+
+    def test_sample_pdf_tables_preserve_merged_cells_and_rows(self):
+        sample_pdf = Path("data/sample.pdf")
+        if not sample_pdf.exists():
+            self.skipTest("data/sample.pdf is not available.")
+
+        report = extract_document_with_report(str(sample_pdf))
+        self.assertEqual(report["extraction_method"], "pymupdf")
+        self.assertEqual(report["total_pages"], 6)
+        self.assertEqual(report["empty_pages"], [])
+
+        pages_by_num = {p["page_number"]: p for p in report["pages"]}
+        self.assertIn("| Genel Kültür |  | 20 |", pages_by_num[4]["text"])
+        self.assertIn("135 (birleşik hücre)", pages_by_num[5]["text"])
+        self.assertIn("| Çevre ve Tarımsal Sistemler | 10 |", pages_by_num[5]["text"])
+        self.assertIn("Veri Tabanı ve SQL", pages_by_num[6]["text"])
+
+    def test_falls_back_to_pypdf_when_pymupdf_open_fails(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            pdf_path = Path(tmp_dir) / "fallback.pdf"
+            _create_pdf(pdf_path, ["Fallback readable text."])
+
+            with patch("app.pdf_reader.pymupdf.open", side_effect=RuntimeError("mock fitz failure")):
+                report = extract_document_with_report(str(pdf_path))
+
+            self.assertEqual(report["extraction_method"], "pypdf_fallback")
+            self.assertEqual(len(report["pages"]), 1)
+            self.assertIn("Fallback readable text.", report["pages"][0]["text"])
 
     def test_compute_file_hash_is_deterministic_and_content_sensitive(self):
         with tempfile.TemporaryDirectory() as tmp_dir:

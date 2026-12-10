@@ -213,38 +213,65 @@ def _rebalance_small_trailing_chunk(
     return [previous_chunk, trailing_chunk]
 
 
-def split_text_into_chunks(
-    text: str,
-    chunk_size: int = 800,
-    overlap: int = 100,
-    min_chunk_size: int | None = None,
+def _split_oversized_table_block(
+    table_block: str,
+    chunk_size: int,
+    overlap: int,
+    effective_min_size: int,
 ) -> list[str]:
-    """Split text into bounded overlapping chunks while preserving Turkish sentences and words."""
-    if chunk_size <= 0:
-        raise ValueError("chunk_size must be greater than 0")
+    """Split a Markdown [TABLO] block exceeding chunk_size while preserving headers and rows."""
+    lines = [ln.strip() for ln in table_block.splitlines() if ln.strip()]
+    if len(lines) < 4 or not lines[2].startswith("| ---"):
+        return _split_prose_into_chunks(
+            table_block,
+            chunk_size=chunk_size,
+            overlap=overlap,
+            effective_min_size=effective_min_size,
+        )
 
-    if overlap < 0:
-        raise ValueError("overlap cannot be negative")
+    header = "\n".join(lines[:3])
+    data_rows = lines[3:]
+    avg_row_len = sum(len(row) for row in data_rows) / len(data_rows)
+    # Keep wide multi-item rows (e.g., degree lists, topic lists) isolated with header.
+    max_rows_per_chunk = 1 if avg_row_len > 120 else len(data_rows)
 
-    if overlap >= chunk_size:
-        raise ValueError("overlap must be smaller than chunk_size")
+    table_chunks: list[str] = []
+    current_rows: list[str] = []
 
-    effective_min_size = (
-        min(100, max(1, chunk_size // 4))
-        if min_chunk_size is None
-        else min_chunk_size
-    )
+    for row in data_rows:
+        candidate = header + "\n" + "\n".join(current_rows + [row])
+        if current_rows and (
+            len(candidate) > chunk_size or len(current_rows) >= max_rows_per_chunk
+        ):
+            table_chunks.append(header + "\n" + "\n".join(current_rows))
+            current_rows = [row]
+        else:
+            current_rows.append(row)
 
-    if effective_min_size < 0:
-        raise ValueError("min_chunk_size cannot be negative")
+    if current_rows:
+        final_block = header + "\n" + "\n".join(current_rows)
+        if len(final_block) <= chunk_size:
+            table_chunks.append(final_block)
+        else:
+            table_chunks.extend(
+                _split_prose_into_chunks(
+                    final_block,
+                    chunk_size=chunk_size,
+                    overlap=overlap,
+                    effective_min_size=effective_min_size,
+                )
+            )
 
-    if effective_min_size > chunk_size:
-        raise ValueError("min_chunk_size cannot exceed chunk_size")
+    return table_chunks
 
-    text = text.strip()
-    if not text:
-        return []
 
+def _split_prose_into_chunks(
+    text: str,
+    chunk_size: int,
+    overlap: int,
+    effective_min_size: int,
+) -> list[str]:
+    """Split standard prose text into bounded overlapping chunks."""
     paragraphs = [
         paragraph.strip()
         for paragraph in re.split(r"\n\s*\n", text)
@@ -291,6 +318,121 @@ def split_text_into_chunks(
             min_chunk_size=effective_min_size,
         )
 
+    return chunks
+
+
+def split_text_into_chunks(
+    text: str,
+    chunk_size: int = 800,
+    overlap: int = 100,
+    min_chunk_size: int | None = None,
+) -> list[str]:
+    """Split text into bounded overlapping chunks while preserving Turkish sentences, words, and large tables."""
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be greater than 0")
+
+    if overlap < 0:
+        raise ValueError("overlap cannot be negative")
+
+    if overlap >= chunk_size:
+        raise ValueError("overlap must be smaller than chunk_size")
+
+    effective_min_size = (
+        min(100, max(1, chunk_size // 4))
+        if min_chunk_size is None
+        else min_chunk_size
+    )
+
+    if effective_min_size < 0:
+        raise ValueError("min_chunk_size cannot be negative")
+
+    if effective_min_size > chunk_size:
+        raise ValueError("min_chunk_size cannot exceed chunk_size")
+
+    text = text.strip()
+    if not text:
+        return []
+
+    paragraphs = [
+        paragraph.strip()
+        for paragraph in re.split(r"\n\s*\n", text)
+        if paragraph.strip()
+    ]
+    if not paragraphs:
+        paragraphs = [text]
+
+    has_oversized_table = any(
+        p.startswith("[TABLO]") and len(p) > chunk_size for p in paragraphs
+    )
+    if not has_oversized_table:
+        return _split_prose_into_chunks(
+            text,
+            chunk_size=chunk_size,
+            overlap=overlap,
+            effective_min_size=effective_min_size,
+        )
+
+    chunks: list[str] = []
+    prose_buffer: list[str] = []
+    pending_heading = ""
+
+    def _flush_prose(before_table: bool = False) -> None:
+        nonlocal pending_heading
+        if not prose_buffer:
+            return
+        prose_text = "\n\n".join(prose_buffer).strip()
+        prose_buffer.clear()
+
+        if before_table and len(prose_text) < effective_min_size:
+            pending_heading = (
+                f"{pending_heading}\n\n{prose_text}".strip()
+                if pending_heading
+                else prose_text
+            )
+            return
+
+        if (
+            chunks
+            and len(prose_text) < effective_min_size
+            and len(chunks[-1]) + 2 + len(prose_text) <= chunk_size
+        ):
+            chunks[-1] = f"{chunks[-1]}\n\n{prose_text}"
+        else:
+            chunks.extend(
+                _split_prose_into_chunks(
+                    prose_text,
+                    chunk_size=chunk_size,
+                    overlap=overlap,
+                    effective_min_size=effective_min_size,
+                )
+            )
+
+    for paragraph in paragraphs:
+        if paragraph.startswith("[TABLO]") and len(paragraph) > chunk_size:
+            _flush_prose(before_table=True)
+            table_chunks = _split_oversized_table_block(
+                paragraph,
+                chunk_size=chunk_size,
+                overlap=overlap,
+                effective_min_size=effective_min_size,
+            )
+            if pending_heading and table_chunks:
+                combined_first = f"{pending_heading}\n\n{table_chunks[0]}"
+                if len(combined_first) <= chunk_size:
+                    table_chunks[0] = combined_first
+                else:
+                    chunks.append(pending_heading)
+                pending_heading = ""
+            chunks.extend(table_chunks)
+        else:
+            if pending_heading:
+                prose_buffer.append(pending_heading)
+                pending_heading = ""
+            prose_buffer.append(paragraph)
+
+    _flush_prose(before_table=False)
+    if pending_heading:
+        chunks.append(pending_heading)
     return chunks
 
 

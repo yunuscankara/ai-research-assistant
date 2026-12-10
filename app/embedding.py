@@ -1,7 +1,8 @@
 from sentence_transformers import SentenceTransformer
 
+from app.config import DEFAULT_CONFIG
 
-MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
+MODEL_NAME = DEFAULT_CONFIG.embedding_model_name
 
 
 def load_embedding_model(model_name: str = MODEL_NAME) -> SentenceTransformer:

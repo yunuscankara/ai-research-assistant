@@ -1,0 +1,259 @@
+{
+  "dataset_name": "ai_research_assistant_sample_pdf_golden_v1",
+  "source_document": "data/sample.pdf",
+  "description": "18-question Golden Dataset grounded directly in Ziraat Bankası Uzman Yardımcısı İşe Alım Sınavı Başvuru Koşulları (data/sample.pdf), covering direct, multi-fact, semantic, table-based, and unanswerable questions.",
+  "items": [
+    {
+      "id": "q01",
+      "category": "direct",
+      "question": "Ziraat Bankası kaç Uzman Yardımcısı istihdam edecektir ve çalışma ili neresidir?",
+      "expected_answer": "İstanbul ilindeki Genel Müdürlük birimlerinde görevlendirilmek üzere 150 Uzman Yardımcısı istihdam edilecektir.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [1],
+      "relevant_evidence": [
+        "150 Uzman Yardımcısı istihdam edilecektir",
+        "Çalışma ili İstanbul’dur"
+      ],
+      "expected_answer_facts": ["150", "İstanbul"],
+      "answerable": true
+    },
+    {
+      "id": "q02",
+      "category": "direct",
+      "question": "Yazılı sınav hangi tarihte, saat kaçta ve hangi iki merkezde gerçekleştirilecektir?",
+      "expected_answer": "Yazılı sınav İstanbul Üniversitesi tarafından 24 Ekim 2026 Cumartesi günü saat 14:00'te İstanbul-Anadolu ve İstanbul-Avrupa olmak üzere iki merkezde gerçekleştirilecektir.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [1],
+      "relevant_evidence": [
+        "24 Ekim 2026",
+        "14:00",
+        "İstanbul-Anadolu",
+        "İstanbul-Avrupa"
+      ],
+      "expected_answer_facts": ["24 Ekim 2026", "14:00", "İstanbul-Anadolu", "İstanbul-Avrupa"],
+      "answerable": true
+    },
+    {
+      "id": "q03",
+      "category": "direct",
+      "question": "Sınav ücreti ne kadardır ve hangi internet adresi üzerinden nasıl ödenir?",
+      "expected_answer": "Sınav ücreti 1.000 TL olup https://ziraatbankisealim.istanbul.edu.tr internet sitesi üzerinden kredi/banka kartı ile ödenmektedir.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [3],
+      "relevant_evidence": [
+        "1.000 TL",
+        "https://ziraatbankisealim.istanbul.edu.tr",
+        "kredi/banka kartı"
+      ],
+      "expected_answer_facts": ["1.000", "ziraatbankisealim.istanbul.edu.tr", "kart"],
+      "answerable": true
+    },
+    {
+      "id": "q04",
+      "category": "direct",
+      "question": "Adaylar Sınav Giriş Belgesini hangi tarihten itibaren ve nasıl alabileceklerdir?",
+      "expected_answer": "Başvurusu kabul edilen adaylar Sınav Giriş Belgesini 19 Ekim 2026 Pazartesi gününden itibaren İstanbul Üniversitesi'nin https://ziraatbankisealim.istanbul.edu.tr sitesinden T.C. kimlik numaralarını girerek alabileceklerdir.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [3],
+      "relevant_evidence": [
+        "Sınav Giriş Belgesi",
+        "19 Ekim 2026",
+        "T.C. kimlik numaralarını"
+      ],
+      "expected_answer_facts": ["19 Ekim 2026", "T.C. kimlik"],
+      "answerable": true
+    },
+    {
+      "id": "q05",
+      "category": "multi_fact",
+      "question": "Bankacılık Okulu eğitimleri hangi fakülte iş birliği ile yürütülür, eğitim sonunda hangi diploma alınır ve atama sonrası kaç yıl görev yeri değişikliği yapılamaz?",
+      "expected_answer": "Eğitimler Ankara Üniversitesi Siyasal Bilgiler Fakültesi iş birliği ile yürütülür, başarılı adaylar Bankacılık alanında Yüksek Lisans Diploması alır ve atandıkları birimlerde en az 3 yıl görev yapma zorunluluğu nedeniyle 3 yıl süre ile görev yeri değişikliği talebinde bulunamaz.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [1],
+      "relevant_evidence": [
+        "Ankara Üniversitesi Siyasal Bilgiler Fakültesi",
+        "Yüksek Lisans Diplomasına",
+        "3 yıl"
+      ],
+      "expected_answer_facts": ["Ankara Üniversitesi", "Yüksek Lisans", "3 yıl"],
+      "answerable": true
+    },
+    {
+      "id": "q06",
+      "category": "multi_fact",
+      "question": "Yazılı sınavda başarılı sayılmak için bölüm bazında en az yüzde kaç doğru yapılmalı, kaç puan alınmalı ve mülakata kontenjanın kaç katı aday çağrılır?",
+      "expected_answer": "1. bölümden en az %60, 2. bölümden en az %60, 3. bölümden en az %50 doğru yapılmalı ve 60 ve üstü puan alınmalıdır; mülakata her sınav grubu bazında alınması planlanan sayının 3 katı aday çağrılır.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [5],
+      "relevant_evidence": [
+        "1. bölümden en az %60",
+        "3. bölümden en az %50",
+        "60 ve üstü puan",
+        "3 (üç) katı"
+      ],
+      "expected_answer_facts": ["%60", "%50", "60", "3"],
+      "answerable": true
+    },
+    {
+      "id": "q07",
+      "category": "multi_fact",
+      "question": "Başvurular hangi tarihler arasında yapılır, başvuru fotoğrafının formatı ne olmalıdır ve sınava girmeyen adaylara sınav ücreti iade edilir mi?",
+      "expected_answer": "Başvurular 23 Eylül 2026 – 12 Ekim 2026 Pazartesi günü saat 23.59'a kadar yapılır, son 6 ay içinde çekilmiş JPEG formatında vesikalık fotoğraf eklenir ve sınava girmeyen adaylara ücret hiçbir şekilde iade edilmez.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [2, 3],
+      "relevant_evidence": [
+        "23 Eylül 2026 – 12 Ekim 2026",
+        "JPEG formatında",
+        "hiçbir şekilde iade edilmeyecektir"
+      ],
+      "expected_answer_facts": ["23 Eylül 2026", "12 Ekim 2026", "JPEG", "iade edilmeyecektir"],
+      "answerable": true
+    },
+    {
+      "id": "q08",
+      "category": "semantic",
+      "question": "Adayların yaş koşulu ve üniversite mezuniyet durumuyla ilgili kriterler nelerdir?",
+      "expected_answer": "Adayların 01.01.1996 ve sonrası doğumlu (başvuru tarihi itibarıyla 18 yaşını doldurmuş) olması ve ilgili lisans bölümlerinden mezun veya yazılı sınav tarihi itibarıyla mezun olmak koşuluyla son sınıfta okuyor olması gerekir.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [1, 2],
+      "relevant_evidence": [
+        "01.01.1996 ve sonrası doğumlu",
+        "18 yaşını doldurmuş",
+        "son sınıfta okuyor olmak"
+      ],
+      "expected_answer_facts": ["01.01.1996", "18", "son sınıf"],
+      "answerable": true
+    },
+    {
+      "id": "q09",
+      "category": "semantic",
+      "question": "Yazılı sınav oturumuna geç kalma sınırı nedir ve adayların yanlarında su dışında yiyecek veya elektronik cihaz getirmesine izin verilir mi?",
+      "expected_answer": "Sınava 15 dakikadan fazla geç kalan adaylar alınmaz; su hariç içecek, yiyecek ve telefon, akıllı saat, hesap makinesi gibi araç ve cihazların getirilmesi kesinlikle yasaktır.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [4],
+      "relevant_evidence": [
+        "15 dakikadan fazla geç kalan",
+        "su hariç",
+        "kesinlikle yasaktır"
+      ],
+      "expected_answer_facts": ["15 dakika", "su hariç", "yasak"],
+      "answerable": true
+    },
+    {
+      "id": "q10",
+      "category": "semantic",
+      "question": "Sınav sorularına veya yazılı sınav sonucuna itiraz etmek isteyen bir aday nasıl başvurmalıdır?",
+      "expected_answer": "İtirazlar İstanbul Üniversitesi sınav hizmetleri web sitesinden çevrimiçi olarak erişilen form doldurularak ve sayfada yer alan süreç takip edilerek yapılabilir.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [4, 5],
+      "relevant_evidence": [
+        "İstanbul Üniversitesi sınav hizmetleri",
+        "çevrimiçi olarak erişilen form"
+      ],
+      "expected_answer_facts": ["İstanbul Üniversitesi", "çevrimiçi"],
+      "answerable": true
+    },
+    {
+      "id": "q11",
+      "category": "table",
+      "question": "Yazılı sınav soru dağılımı tablosuna göre Genel Kültür, Genel Yetenek ve İngilizce bölümlerinde kaçar soru vardır?",
+      "expected_answer": "Tabloya göre Genel Kültür 20, Genel Yetenek 40 (1. Bölüm toplam 60) ve İngilizce 40 (2. Bölüm toplam 40) sorudan oluşmaktadır.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [4],
+      "relevant_evidence": [
+        "Genel Kültür",
+        "Genel Yetenek",
+        "İngilizce"
+      ],
+      "expected_answer_facts": ["Genel Kültür", "20", "Genel Yetenek", "40", "İngilizce"],
+      "answerable": true
+    },
+    {
+      "id": "q12",
+      "category": "table",
+      "question": "Kontenjan dağılımı tablosunda İletişim, Tasarım ve Medya ile Çevre ve Tarımsal Sistemler gruplarının kontenjan sayıları kaçtır?",
+      "expected_answer": "Tabloya göre İletişim, Tasarım ve Medya grubunun kontenjanı 5, Çevre ve Tarımsal Sistemler grubunun kontenjanı 10'dur.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [5],
+      "relevant_evidence": [
+        "İletişim, Tasarım ve Medya",
+        "Çevre ve Tarımsal Sistemler"
+      ],
+      "expected_answer_facts": ["5", "10"],
+      "answerable": true
+    },
+    {
+      "id": "q13",
+      "category": "table",
+      "question": "Matematik Mühendisliği bölümünden mezun bir aday hangi sınav grubuna atanmaktadır?",
+      "expected_answer": "Tabloya göre Matematik Mühendisliği mezunları Nicel, Analitik ve Endüstri sınav grubuna atanmaktadır.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [3],
+      "relevant_evidence": [
+        "Nicel, Analitik ve Endüstri",
+        "Matematik Mühendisliği"
+      ],
+      "expected_answer_facts": ["Nicel, Analitik ve Endüstri"],
+      "answerable": true
+    },
+    {
+      "id": "q14",
+      "category": "table",
+      "question": "EK-1 tablosuna göre Bilgisayar, Bilişim ve Yapay Zekâ grubunun 3. bölüm sınav konuları arasında neler yer alır?",
+      "expected_answer": "Algoritma ve Programlama Mantığı, Veri Yapıları ve Problem Çözme, Veri Tabanı ve SQL, Yazılım Mühendisliği ve Sistem Geliştirme, Bilgisayar Ağları ve İşletim Sistemleri, Bilgi Güvenliği Temelleri, Veri Analitiği, Yapay Zekâ ve Makine Öğrenmesi Temelleri ile Sistem Analizi ve Dijital Teknoloji Uygulamaları yer alır.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [6],
+      "relevant_evidence": [
+        "Algoritma ve Programlama Mantığı",
+        "Veri Tabanı ve SQL",
+        "Bilgisayar Ağları ve İşletim Sistemleri"
+      ],
+      "expected_answer_facts": ["Algoritma", "SQL", "İşletim Sistemleri"],
+      "answerable": true
+    },
+    {
+      "id": "q15",
+      "category": "unanswerable_missing",
+      "question": "Ziraat Bankası Uzman Yardımcılarının başlangıç aylık maaşı ve yemek yardımı tutarı ne kadardır?",
+      "expected_answer": "Belgede maaş veya yemek yardımı tutarına ilişkin bilgi bulunmamaktadır.",
+      "expected_source": null,
+      "expected_pages": [],
+      "relevant_evidence": [],
+      "expected_answer_facts": [],
+      "answerable": false
+    },
+    {
+      "id": "q16",
+      "category": "unanswerable_missing",
+      "question": "Kırmızı elma tatlısı tarifi ve fırında pişirme süresi nedir?",
+      "expected_answer": "Belgede bu soruya ilişkin herhangi bir bilgi bulunmamaktadır.",
+      "expected_source": null,
+      "expected_pages": [],
+      "relevant_evidence": [],
+      "expected_answer_facts": [],
+      "answerable": false
+    },
+    {
+      "id": "q17",
+      "category": "unanswerable_insufficient",
+      "question": "İkinci aşamadaki sözlü mülakat tam olarak hangi tarihte, saat kaçta ve hangi binada yapılacaktır?",
+      "expected_answer": "Belgede mülakatın kesin tarihi, saati ve binası belirtilmemiştir; bunların sonradan ilan edileceği yazmaktadır.",
+      "expected_source": null,
+      "expected_pages": [],
+      "relevant_evidence": [],
+      "expected_answer_facts": [],
+      "answerable": false
+    },
+    {
+      "id": "q18",
+      "category": "unanswerable_insufficient",
+      "question": "Ziraat Bankası Genel Müdürlük binasının açık sokak adresi ve metro ulaşım bilgileri nelerdir?",
+      "expected_answer": "Belgede Genel Müdürlük binasının açık adresi veya metro ulaşım bilgisi yer almamaktadır.",
+      "expected_source": null,
+      "expected_pages": [],
+      "relevant_evidence": [],
+      "expected_answer_facts": [],
+      "answerable": false
+    }
+  ]
+}
