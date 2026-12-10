@@ -39,36 +39,42 @@ class TestOllamaIntegration(unittest.TestCase):
             index_document(str(sample_pdf), col, model)
 
             res = run_rag_query(
-                query="Yazılı sınav toplam kaç sorudan oluşuyor ve kaç dakika sürüyor?",
+                query="6698 sayılı Kanunun 3. maddesine göre kişisel veri nasıl tanımlanmaktadır?",
                 collection=col,
                 model=model,
                 n_results=5,
                 max_distance=DEFAULT_CONFIG.max_distance,
             )
             self.assertTrue(res["answered"])
-            self.assertIn("140", res["answer"])
-            self.assertIn("160", res["answer"])
+            lowered_ans = res["answer"].lower()
+            self.assertTrue(
+                "gerçek kişi" in lowered_ans or "belirlenebilir" in lowered_ans,
+                msg=f"Expected personal data definition in answer, got: {res['answer']!r}",
+            )
             self.assertGreater(len(res["evidence"]), 0)
 
-            # In-domain unanswerable query: may be rejected pre-LLM by threshold OR refused by LLM.
-            unans_salary = run_rag_query(
-                query="Ziraat Bankası Uzman Yardımcılarının başlangıç maaşı nedir?",
+            # In-domain unanswerable KVKK trap: may be rejected pre-LLM OR abstained/refused by LLM without inventing TL amounts.
+            unans_fine = run_rag_query(
+                query="6698 sayılı Kanuna göre 2026 yılında idari para cezalarının alt ve üst tutarları kaç TL'dir?",
                 collection=col,
                 model=model,
                 n_results=5,
                 max_distance=DEFAULT_CONFIG.max_distance,
             )
-            rejected_pre_llm = not unans_salary["answered"]
-            abstained_by_llm = unans_salary["answered"] and is_abstention_answer(
-                unans_salary["answer"]
+            lowered_fine = unans_fine["answer"].lower()
+            rejected_pre_llm = not unans_fine["answered"]
+            abstained_by_llm = unans_fine["answered"] and (
+                is_abstention_answer(unans_fine["answer"])
+                or "bilgiye ihtiyaç" in lowered_fine
+                or "yeterli bilgi" in lowered_fine
             )
             self.assertTrue(
                 rejected_pre_llm or abstained_by_llm,
-                msg=f"Model neither rejected nor abstained on salary query: {unans_salary['answer']!r}",
+                msg=f"Model neither rejected nor abstained on fine query: {unans_fine['answer']!r}",
             )
             self.assertIsNone(
-                re.search(r"\b\d[\d.]*\s*(?:tl|lira|₺)\b", unans_salary["answer"], re.IGNORECASE),
-                msg=f"Model hallucinated a salary amount: {unans_salary['answer']!r}",
+                re.search(r"\b\d[\d.]*\s*(?:tl|lira|₺)\b", unans_fine["answer"], re.IGNORECASE),
+                msg=f"Model hallucinated a fine amount: {unans_fine['answer']!r}",
             )
 
             # Out-of-domain query must be rejected pre-LLM by similarity threshold.

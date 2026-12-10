@@ -117,14 +117,33 @@ _ABSTENTION_CLAUSE_PATTERNS = (
     "yeterli bilgi sağlamamaktadır",
     "bilgi bulunmamaktadır",
     "bilgi bulunmamaktaydı",
+    "bilgi bulunmuyor",
     "bilgi bulunamadı",
     "bilgi yer almamaktadır",
     "bilgi mevcut değildir",
+    "bilgi mevcut değil",
     "bilgi verilmemiştir",
     "bilgi verilmemiş",
+    "bilgi verilmemektedir",
+    "bilgi vermemektedir",
+    "bilgi içermemektedir",
+    "bilgi sağlamamaktadır",
     "bilgi yok",
     "bilgisi yok",
+    "veri bulunmamaktadır",
+    "veri bulunmuyor",
+    "veri bulunamadı",
+    "veri yoktur",
+    "veri yok",
+    "başvurulamamıştır",
     "belirtildiği yok",
+    "kaynakta belirtilmedi",
+    "kaynaklarda belirtilmedi",
+    "belgede belirtilmedi",
+    "metinde belirtilmedi",
+    "rehberde belirtilmedi",
+    "kaynakta yer almıyor",
+    "kaynaklarda yer almıyor",
     "yer almamaktadır",
     "yer almamaktaydı",
     "yer almıyor",
@@ -132,23 +151,20 @@ _ABSTENTION_CLAUSE_PATTERNS = (
     "belirtilmemiştir",
     "belirtilmemiş",
     "belirtilmemekte",
-    "verilmemiştir",
-    "verilmemiş",
-    "verilmemekte",
-    "sağlanmamıştır",
-    "sağlanmamış",
     "sınırlı olarak bulunmamaktadır",
-    "bulunmamaktadır",
-    "bulunmamaktaydı",
-    "bulunmamakta",
-    "bulunmuyor",
-    "bulunamadı",
-    "mevcut değildir",
-    "mevcut değil",
     "do not contain enough information",
     "does not contain enough information",
     "insufficient information",
     "not mentioned in the",
+)
+
+_ABSTENTION_CLAUSE_REGEXES = (
+    re.compile(
+        r"\b(?:kaynak|kaynaklar|kaynakta|kaynaklarda|metin|metinde|belge|belgede|rehber|rehberde|doküman|dokümanda|parça|parçalarda|kanıt|kanıtlar)(?:[a-zçğıöşü']*)\b.*\b(?:belirtmedi|belirtilmedi|vermedi|vermemektedir|vermemiştir|içermemektedir|sağlamamaktadır|açıklamamaktadır|bulunmamaktadır|bulunmamaktaydı|bulunmuyor|bulunamadı|yoktur|başvurulamamıştır)\b"
+    ),
+    re.compile(
+        r"\b(?:bilgi|bilgisi|bilgiler|veri|veriler|açıklama|detay|ayrıntı|kayıt|bulgu)\b.*\b(?:bulunmamaktadır|bulunmamaktaydı|bulunmamakta|bulunmuyor|bulunamadı|verilmemiştir|verilmemiş|verilmemekte|sağlanmamıştır|sağlanmamış|mevcut değildir|mevcut değil|yoktur)\b"
+    ),
 )
 
 _PARTIAL_CAVEAT_PREFIXES = (
@@ -355,7 +371,9 @@ def _is_abstention_clause(clause: str) -> bool:
     norm = normalize_turkish_text(clause)
     if any(norm.startswith(prefix) for prefix in _PARTIAL_CAVEAT_PREFIXES):
         return True
-    return any(pattern in norm for pattern in _ABSTENTION_CLAUSE_PATTERNS)
+    if any(pattern in norm for pattern in _ABSTENTION_CLAUSE_PATTERNS):
+        return True
+    return any(regex.search(norm) for regex in _ABSTENTION_CLAUSE_REGEXES)
 
 
 def is_abstention_answer(answer: str) -> bool:

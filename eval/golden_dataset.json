@@ -1,243 +1,254 @@
 {
-  "dataset_name": "ai_research_assistant_sample_pdf_golden_v1",
+  "dataset_name": "ai_research_assistant_kvkk_golden_v1",
   "source_document": "data/sample.pdf",
-  "description": "18-question Golden Dataset grounded directly in Ziraat Bankası Uzman Yardımcısı İşe Alım Sınavı Başvuru Koşulları (data/sample.pdf), covering direct, multi-fact, semantic, table-based, and unanswerable questions.",
+  "document_title": "Üretken Yapay Zekâ ve Kişisel Verilerin Korunması Rehberi (15 Soruda) – KVKK Yayın No: 113 (Kasım 2025)",
+  "description": "20-question Golden Dataset grounded strictly in the KVKK Generative AI & Personal Data Protection Guide (data/sample.pdf): 5 direct, 5 semantic, 4 multi-fact, 3 table/list, and 3 unanswerable questions.",
   "items": [
     {
       "id": "q01",
       "category": "direct",
-      "question": "Ziraat Bankası kaç Uzman Yardımcısı istihdam edecektir ve çalışma ili neresidir?",
-      "expected_answer": "İstanbul ilindeki Genel Müdürlük birimlerinde görevlendirilmek üzere 150 Uzman Yardımcısı istihdam edilecektir.",
+      "question": "6698 sayılı Kanunun 3. maddesine göre kişisel veri nasıl tanımlanmaktadır?",
+      "expected_answer": "6698 sayılı Kanunun 3. maddesinin (1) numaralı fıkrasının (d) bendine göre kişisel veri, kimliği belirli veya belirlenebilir gerçek kişiye ilişkin her türlü bilgi olarak tanımlanmaktadır.",
       "expected_source": "sample.pdf",
-      "expected_pages": [1],
+      "expected_pages": [24],
       "relevant_evidence": [
-        "150 Uzman Yardımcısı istihdam edilecektir",
-        "Çalışma ili İstanbul’dur"
+        "kimliği belirli veya belirlenebilir gerçek kişiye ilişkin her türlü bilgi"
       ],
-      "expected_answer_facts": ["150", "İstanbul"],
+      "expected_answer_facts": ["kimliği belirli", "gerçek kişi", "her türlü bilgi"],
       "answerable": true
     },
     {
       "id": "q02",
       "category": "direct",
-      "question": "Yazılı sınav hangi tarihte, saat kaçta ve hangi iki merkezde gerçekleştirilecektir?",
-      "expected_answer": "Yazılı sınav İstanbul Üniversitesi tarafından 24 Ekim 2026 Cumartesi günü saat 14:00'te İstanbul-Anadolu ve İstanbul-Avrupa olmak üzere iki merkezde gerçekleştirilecektir.",
+      "question": "6698 sayılı Kanunun 3. maddesine göre veri sorumlusu ile veri işleyen kimdir?",
+      "expected_answer": "Veri sorumlusu, kişisel verilerin işleme amaçlarını ve vasıtalarını belirleyen, veri kayıt sisteminin kurulmasından ve yönetilmesinden sorumlu olan gerçek veya tüzel kişidir; veri işleyen ise veri sorumlusunun verdiği yetkiye dayanarak onun adına kişisel verileri işleyen gerçek veya tüzel kişidir.",
       "expected_source": "sample.pdf",
-      "expected_pages": [1],
+      "expected_pages": [27],
       "relevant_evidence": [
-        "24 Ekim 2026",
-        "14:00",
-        "İstanbul-Anadolu",
-        "İstanbul-Avrupa"
+        "kişisel verilerin işleme amaçlarını ve vasıtalarını belirleyen",
+        "veri sorumlusunun verdiği yetkiye dayanarak onun adına kişisel verileri işleyen"
       ],
-      "expected_answer_facts": ["24 Ekim 2026", "14:00", "İstanbul-Anadolu", "İstanbul-Avrupa"],
+      "expected_answer_facts": ["amaçlarını ve vasıtalarını", "veri kayıt sistemi", "yetkiye dayanarak"],
       "answerable": true
     },
     {
       "id": "q03",
       "category": "direct",
-      "question": "Sınav ücreti ne kadardır ve hangi internet adresi üzerinden nasıl ödenir?",
-      "expected_answer": "Sınav ücreti 1.000 TL olup https://ziraatbankisealim.istanbul.edu.tr internet sitesi üzerinden kredi/banka kartı ile ödenmektedir.",
+      "question": "Rehberde yer alan tanımlara göre halüsinasyon ve kara kutu kavramları ne anlama gelir?",
+      "expected_answer": "Halüsinasyon, üretken yapay zekâ modellerinin gerçek görünümü altında görünüşte makul ancak gerçekte yanlış çıktılar oluşturduğu durumları; kara kutu ise yapay zekâ sistemleri tarafından ulaşılan sonuçların üretildiği sürecin ve algoritmanın neden belirli kararları verdiğinin insanlar tarafından tam olarak anlaşılamadığı durumları ifade eder.",
       "expected_source": "sample.pdf",
-      "expected_pages": [3],
+      "expected_pages": [5],
       "relevant_evidence": [
-        "1.000 TL",
-        "https://ziraatbankisealim.istanbul.edu.tr",
-        "kredi/banka kartı"
+        "görünüşte makul ancak gerçekte yanlış çıktılar oluşturduğu durumlar",
+        "neden belirli kararları verdiğinin insanlar tarafından tam olarak anlaşılamadığı durumlar"
       ],
-      "expected_answer_facts": ["1.000", "ziraatbankisealim.istanbul.edu.tr", "kart"],
+      "expected_answer_facts": ["makul", "yanlış", "anlaşılamadığı"],
       "answerable": true
     },
     {
       "id": "q04",
       "category": "direct",
-      "question": "Adaylar Sınav Giriş Belgesini hangi tarihten itibaren ve nasıl alabileceklerdir?",
-      "expected_answer": "Başvurusu kabul edilen adaylar Sınav Giriş Belgesini 19 Ekim 2026 Pazartesi gününden itibaren İstanbul Üniversitesi'nin https://ziraatbankisealim.istanbul.edu.tr sitesinden T.C. kimlik numaralarını girerek alabileceklerdir.",
+      "question": "Kurul tarafından verilen yeterlilik kararı en geç kaç yılda bir değerlendirilir ve Kişisel Verilerin Yurt Dışına Aktarılmasına İlişkin Yönetmelik hangi tarihte yayımlanmıştır?",
+      "expected_answer": "Yeterlilik kararı en geç dört yılda bir değerlendirilir. Kişisel Verilerin Yurt Dışına Aktarılmasına İlişkin Usul ve Esaslar Hakkında Yönetmelik 10.07.2024 tarih ve 32598 sayılı Resmî Gazete'de yayımlanmıştır.",
       "expected_source": "sample.pdf",
-      "expected_pages": [3],
+      "expected_pages": [47],
       "relevant_evidence": [
-        "Sınav Giriş Belgesi",
-        "19 Ekim 2026",
-        "T.C. kimlik numaralarını"
+        "en geç dört yılda bir değerlendirilir",
+        "10.07.2024 tarih ve 32598 sayılı"
       ],
-      "expected_answer_facts": ["19 Ekim 2026", "T.C. kimlik"],
+      "expected_answer_facts": ["dört yılda bir", "10.07.2024", "32598"],
       "answerable": true
     },
     {
       "id": "q05",
-      "category": "multi_fact",
-      "question": "Bankacılık Okulu eğitimleri hangi fakülte iş birliği ile yürütülür, eğitim sonunda hangi diploma alınır ve atama sonrası kaç yıl görev yeri değişikliği yapılamaz?",
-      "expected_answer": "Eğitimler Ankara Üniversitesi Siyasal Bilgiler Fakültesi iş birliği ile yürütülür, başarılı adaylar Bankacılık alanında Yüksek Lisans Diploması alır ve atandıkları birimlerde en az 3 yıl görev yapma zorunluluğu nedeniyle 3 yıl süre ile görev yeri değişikliği talebinde bulunamaz.",
+      "category": "direct",
+      "question": "6698 sayılı Kanunun 10. maddesinde düzenlenen aydınlatma yükümlülüğü kapsamında ilgili kişilere hangi konularda bilgi verilmesi zorunludur?",
+      "expected_answer": "Veri sorumlusunun ve varsa temsilcisinin kimliği, kişisel verilerin hangi amaçla işleneceği, işlenen kişisel verilerin kimlere ve hangi amaçla aktarılabileceği, kişisel veri toplamanın yöntemi ve hukuki sebebi ile 11. maddede sayılan diğer hakları konularında bilgi verilmesi zorunludur.",
       "expected_source": "sample.pdf",
-      "expected_pages": [1],
+      "expected_pages": [49],
       "relevant_evidence": [
-        "Ankara Üniversitesi Siyasal Bilgiler Fakültesi",
-        "Yüksek Lisans Diplomasına",
-        "3 yıl"
+        "Veri sorumlusunun ve varsa temsilcisinin kimliği",
+        "Kişisel veri toplamanın yöntemi ve hukuki sebebi"
       ],
-      "expected_answer_facts": ["Ankara Üniversitesi", "Yüksek Lisans", "3 yıl"],
+      "expected_answer_facts": ["kimliği", "hangi amaçla işleneceği", "aktarılabileceği", "hukuki sebebi"],
       "answerable": true
     },
     {
       "id": "q06",
-      "category": "multi_fact",
-      "question": "Yazılı sınavda başarılı sayılmak için bölüm bazında en az yüzde kaç doğru yapılmalı, kaç puan alınmalı ve mülakata kontenjanın kaç katı aday çağrılır?",
-      "expected_answer": "1. bölümden en az %60, 2. bölümden en az %60, 3. bölümden en az %50 doğru yapılmalı ve 60 ve üstü puan alınmalıdır; mülakata her sınav grubu bazında alınması planlanan sayının 3 katı aday çağrılır.",
+      "category": "semantic",
+      "question": "Girdide hiçbir kişisel veri bulunmasa bile bir yapay zekâ modelinin çıktı aşamasında kişisel veri işlemesi mümkün müdür?",
+      "expected_answer": "Evet, kullanıcı tarafından sağlanan girdide kişisel veri bulunmasa bile modelin eğitim sürecinde öğrendiği bilgiler doğrultusunda çıktı aşamasında gerçek kişiye ilişkin ad-soyad veya geçmiş bilgileri gibi kişisel verilerin üretilebilmesi nedeniyle bu faaliyet kişisel veri işleme kapsamında değerlendirilebilecektir.",
       "expected_source": "sample.pdf",
-      "expected_pages": [5],
+      "expected_pages": [25, 26],
       "relevant_evidence": [
-        "1. bölümden en az %60",
-        "3. bölümden en az %50",
-        "60 ve üstü puan",
-        "3 (üç) katı"
+        "girdide kişisel veri bulunmamasına karşın",
+        "çıktılarda kişisel veri niteliği taşıyan bilgilerin üretilebilmesi mümkündür"
       ],
-      "expected_answer_facts": ["%60", "%50", "60", "3"],
+      "expected_answer_facts": ["eğitim", "çıktı", "kişisel veri"],
       "answerable": true
     },
     {
       "id": "q07",
-      "category": "multi_fact",
-      "question": "Başvurular hangi tarihler arasında yapılır, başvuru fotoğrafının formatı ne olmalıdır ve sınava girmeyen adaylara sınav ücreti iade edilir mi?",
-      "expected_answer": "Başvurular 23 Eylül 2026 – 12 Ekim 2026 Pazartesi günü saat 23.59'a kadar yapılır, son 6 ay içinde çekilmiş JPEG formatında vesikalık fotoğraf eklenir ve sınava girmeyen adaylara ücret hiçbir şekilde iade edilmez.",
+      "category": "semantic",
+      "question": "Herkese açık bir sosyal medya profilindeki paylaşımlar, alenileştirme hukuki sebebine dayanılarak yapay zekâ eğitiminde serbestçe kullanılabilir mi?",
+      "expected_answer": "Hayır, herkes tarafından serbestçe erişilebilen veri herkes tarafından serbestçe işlenmeye açık veri anlamına gelmemektedir. İlgili kişiler bu verileri üretken yapay zekâ modellerinin geliştirilmesi amacıyla alenileştirmediğinden, alenileştirme iradesinin sınırlarını aşacak şekilde model eğitiminde kullanılması mümkün değildir.",
       "expected_source": "sample.pdf",
-      "expected_pages": [2, 3],
+      "expected_pages": [42, 44],
       "relevant_evidence": [
-        "23 Eylül 2026 – 12 Ekim 2026",
-        "JPEG formatında",
-        "hiçbir şekilde iade edilmeyecektir"
+        "herkes tarafından serbestçe erişilebilen veri, herkes tarafından serbestçe işlenmeye açık veri anlamına gelmemektedir",
+        "alenileştirme şartına dayanılarak ÜYZ modelinin eğitimi amacıyla işlenmesi mümkün olmayacaktır"
       ],
-      "expected_answer_facts": ["23 Eylül 2026", "12 Ekim 2026", "JPEG", "iade edilmeyecektir"],
+      "expected_answer_facts": ["serbestçe işlenmeye açık", "alenileştirme iradesi", "mümkün olmayacaktır"],
       "answerable": true
     },
     {
       "id": "q08",
       "category": "semantic",
-      "question": "Adayların yaş koşulu ve üniversite mezuniyet durumuyla ilgili kriterler nelerdir?",
-      "expected_answer": "Adayların 01.01.1996 ve sonrası doğumlu (başvuru tarihi itibarıyla 18 yaşını doldurmuş) olması ve ilgili lisans bölümlerinden mezun veya yazılı sınav tarihi itibarıyla mezun olmak koşuluyla son sınıfta okuyor olması gerekir.",
+      "question": "Model eğitimi için toplanan müşteri yazışmaları, ileride yeni model sürümleri geliştirilebilir düşüncesiyle süresiz olarak saklanabilir mi?",
+      "expected_answer": "Hayır, kişisel veriler yalnızca işlendikleri amaç için gerekli olan süre kadar saklanabilir. İleride tekrar kullanılabileceği veya yeni sürümler geliştirilebileceği gerekçesiyle belirsiz süre ile saklanmaya devam edilmesi muhafaza edilme ilkesine aykırılık oluşturur; amaç ortadan kalktığında veriler silinmeli, yok edilmeli veya anonim hâle getirilmelidir.",
       "expected_source": "sample.pdf",
-      "expected_pages": [1, 2],
+      "expected_pages": [37, 38],
       "relevant_evidence": [
-        "01.01.1996 ve sonrası doğumlu",
-        "18 yaşını doldurmuş",
-        "son sınıfta okuyor olmak"
+        "İleride tekrar kullanılabileceği düşünülerek",
+        "ileride yeni sürümler geliştirilebileceği",
+        "belirsiz süre ile saklamaya devam etmesi"
       ],
-      "expected_answer_facts": ["01.01.1996", "18", "son sınıf"],
+      "expected_answer_facts": ["belirsiz", "aykırılık", "silinmeli"],
       "answerable": true
     },
     {
       "id": "q09",
       "category": "semantic",
-      "question": "Yazılı sınav oturumuna geç kalma sınırı nedir ve adayların yanlarında su dışında yiyecek veya elektronik cihaz getirmesine izin verilir mi?",
-      "expected_answer": "Sınava 15 dakikadan fazla geç kalan adaylar alınmaz; su hariç içecek, yiyecek ve telefon, akıllı saat, hesap makinesi gibi araç ve cihazların getirilmesi kesinlikle yasaktır.",
+      "question": "Bir birey tamamen otomatik yapay zekâ sistemlerinin kendisi aleyhine ürettiği bir karara karşı hangi yasal hakka sahiptir?",
+      "expected_answer": "6698 sayılı Kanunun 11. maddesinin (1) numaralı fıkrasının (g) bendi uyarınca ilgili kişi, işlenen verilerin münhasıran otomatik sistemler vasıtasıyla analiz edilmesi suretiyle kendisi aleyhine bir sonucun ortaya çıkmasına itiraz etme hakkına sahiptir.",
       "expected_source": "sample.pdf",
-      "expected_pages": [4],
+      "expected_pages": [51, 52],
       "relevant_evidence": [
-        "15 dakikadan fazla geç kalan",
-        "su hariç",
-        "kesinlikle yasaktır"
+        "münhasıran otomatik sistemler vasıtasıyla analiz edilmesi suretiyle kişinin kendisi aleyhine bir sonucun ortaya çıkmasına itiraz etme"
       ],
-      "expected_answer_facts": ["15 dakika", "su hariç", "yasak"],
+      "expected_answer_facts": ["11", "otomatik sistemler", "itiraz etme"],
       "answerable": true
     },
     {
       "id": "q10",
       "category": "semantic",
-      "question": "Sınav sorularına veya yazılı sınav sonucuna itiraz etmek isteyen bir aday nasıl başvurmalıdır?",
-      "expected_answer": "İtirazlar İstanbul Üniversitesi sınav hizmetleri web sitesinden çevrimiçi olarak erişilen form doldurularak ve sayfada yer alan süreç takip edilerek yapılabilir.",
+      "question": "Günlük hayatta üretken yapay zekâ uygulamalarını kullanan bireyler kendi gizliliklerini korumak için hangi bilgilerini paylaşmaktan kaçınmalıdır?",
+      "expected_answer": "Bireyler ad-soyad, adres, telefon numarası ve kimlik bilgileri gibi doğrudan veya dolaylı tanımlayıcı kişisel veriler ile üçüncü kişilere ait verileri, ayrıca sağlık verileri, finansal bilgiler ve hukuki süreçlere ilişkin hassas nitelikteki bilgileri paylaşmaktan kaçınmalı ve mümkün olduğunca anonimleştirilmiş ifadeler kullanmalıdır.",
       "expected_source": "sample.pdf",
-      "expected_pages": [4, 5],
+      "expected_pages": [57, 58],
       "relevant_evidence": [
-        "İstanbul Üniversitesi sınav hizmetleri",
-        "çevrimiçi olarak erişilen form"
+        "ad-soyad, adres, telefon numarası ve kimlik bilgileri",
+        "sağlık verileri, finansal bilgiler, hukuki süreçlere ilişkin bilgiler"
       ],
-      "expected_answer_facts": ["İstanbul Üniversitesi", "çevrimiçi"],
+      "expected_answer_facts": ["ad-soyad", "telefon", "sağlık", "finansal"],
       "answerable": true
     },
     {
       "id": "q11",
-      "category": "table",
-      "question": "Yazılı sınav soru dağılımı tablosuna göre Genel Kültür, Genel Yetenek ve İngilizce bölümlerinde kaçar soru vardır?",
-      "expected_answer": "Tabloya göre Genel Kültür 20, Genel Yetenek 40 (1. Bölüm toplam 60) ve İngilizce 40 (2. Bölüm toplam 40) sorudan oluşmaktadır.",
+      "category": "multi_fact",
+      "question": "Bir üretken yapay zekâ modelinin yaşam döngüsü hangi 5 temel aşamadan oluşur ve eğitim verilerinin toplanmasında hangi yöntemlere başvurulur?",
+      "expected_answer": "Yaşam döngüsü; kullanım amacı ve kapsamının belirlenmesi, verilerin toplanması ve ön işlemeye tabi tutulması, modelin eğitilmesi ve ince ayarının yapılması, değerlendirilmesi ve izlenmesi ile yerleştirilmesi ve düzenli geri bildirim sağlanması aşamalarından oluşur. Veri toplamada web kazıma (web scraping), kullanıcı istemleri, üçüncü taraf veri tabanları ve kurum içi veri tabanları kullanılır.",
       "expected_source": "sample.pdf",
-      "expected_pages": [4],
+      "expected_pages": [17, 18],
       "relevant_evidence": [
-        "Genel Kültür",
-        "Genel Yetenek",
-        "İngilizce"
+        "Modelin kullanım amacının ve kapsamının belirlenmesi",
+        "web kazıma",
+        "kullanıcılar tarafından sağlanan veriler"
       ],
-      "expected_answer_facts": ["Genel Kültür", "20", "Genel Yetenek", "40", "İngilizce"],
+      "expected_answer_facts": ["kapsamının belirlenmesi", "web kazıma", "ince ayar", "yerleştirilmesi"],
       "answerable": true
     },
     {
       "id": "q12",
-      "category": "table",
-      "question": "Kontenjan dağılımı tablosunda İletişim, Tasarım ve Medya ile Çevre ve Tarımsal Sistemler gruplarının kontenjan sayıları kaçtır?",
-      "expected_answer": "Tabloya göre İletişim, Tasarım ve Medya grubunun kontenjanı 5, Çevre ve Tarımsal Sistemler grubunun kontenjanı 10'dur.",
+      "category": "multi_fact",
+      "question": "6698 sayılı Kanunun 5. maddesinde sayılan işleme şartları arasında hiyerarşi var mıdır ve özel nitelikli kişisel verilerde sözleşme veya meşru menfaat şartına dayanılabilir mi?",
+      "expected_answer": "Kanunun 5. maddesinde sayılan işleme şartları arasında herhangi bir hiyerarşi bulunmamaktadır ve açık rıza dışındaki bir şarta dayanılabiliyorken ayrıca açık rıza alınmamalıdır. Kanunun 5. maddesinden farklı olarak özel nitelikli kişisel veriler için sözleşmesel gereklilik ve meşru menfaat sebepleri öngörülmemiştir.",
       "expected_source": "sample.pdf",
-      "expected_pages": [5],
+      "expected_pages": [40, 46],
       "relevant_evidence": [
-        "İletişim, Tasarım ve Medya",
-        "Çevre ve Tarımsal Sistemler"
+        "herhangi bir hiyerarşi bulunmadığının",
+        "sözleşmesel gereklilik ve meşru menfaat sebepleri özel nitelikli kişisel veriler için öngörülmemiştir"
       ],
-      "expected_answer_facts": ["5", "10"],
+      "expected_answer_facts": ["hiyerarşi bulunmamaktadır", "özel nitelikli", "öngörülmemiştir"],
       "answerable": true
     },
     {
       "id": "q13",
-      "category": "table",
-      "question": "Matematik Mühendisliği bölümünden mezun bir aday hangi sınav grubuna atanmaktadır?",
-      "expected_answer": "Tabloya göre Matematik Mühendisliği mezunları Nicel, Analitik ve Endüstri sınav grubuna atanmaktadır.",
+      "category": "multi_fact",
+      "question": "Üretken yapay zekâ sistemlerinde veri güvenliğini sağlamak için hangi bilinen saldırı türlerine karşı teknik kontroller ve hangi test tekniği önerilmektedir?",
+      "expected_answer": "Modeli ters çevirme saldırıları, istem enjeksiyonu, jailbreak girişimleri ve üyelik çıkarımı saldırıları gibi bilinen zafiyetlere karşı teknik kontroller entegre edilmesi; ayrıca bilinmeyen risklerin ortaya konulması için farklı uzmanlık alanlarından katılımcılarla kırmızı takım (red teaming) tekniklerinin uygulanması önerilmektedir.",
       "expected_source": "sample.pdf",
-      "expected_pages": [3],
+      "expected_pages": [55],
       "relevant_evidence": [
-        "Nicel, Analitik ve Endüstri",
-        "Matematik Mühendisliği"
+        "modeli ters çevirme saldırıları,  istem enjeksiyonu, jailbreak girişimleri ve üyelik çıkarımı saldırıları",
+        "kırmızı takım"
       ],
-      "expected_answer_facts": ["Nicel, Analitik ve Endüstri"],
+      "expected_answer_facts": ["ters çevirme", "istem enjeksiyonu", "jailbreak", "kırmızı takım"],
       "answerable": true
     },
     {
       "id": "q14",
-      "category": "table",
-      "question": "EK-1 tablosuna göre Bilgisayar, Bilişim ve Yapay Zekâ grubunun 3. bölüm sınav konuları arasında neler yer alır?",
-      "expected_answer": "Algoritma ve Programlama Mantığı, Veri Yapıları ve Problem Çözme, Veri Tabanı ve SQL, Yazılım Mühendisliği ve Sistem Geliştirme, Bilgisayar Ağları ve İşletim Sistemleri, Bilgi Güvenliği Temelleri, Veri Analitiği, Yapay Zekâ ve Makine Öğrenmesi Temelleri ile Sistem Analizi ve Dijital Teknoloji Uygulamaları yer alır.",
+      "category": "multi_fact",
+      "question": "Üretken yapay zekâ araçlarını kullanan çocuklara yönelik olarak ebeveynler hangi önlemleri alabilir?",
+      "expected_answer": "Ebeveynler platformların yaşa uygun içerik sunup sunmadığını ve gizlilik politikalarını kontrol etmeli, çocukları deep fake riskleri konusunda bilinçlendirmeli, sosyal medya gizlilik ayarlarını düzenlemeli, kişisel bilgilerin paylaşılmamasını öğretmeli, günlük kullanım süresi sınırları belirlemeli ve çocuğun duygusal-psikolojik gelişimini gözlemlemelidir.",
       "expected_source": "sample.pdf",
-      "expected_pages": [6],
+      "expected_pages": [59, 60],
       "relevant_evidence": [
-        "Algoritma ve Programlama Mantığı",
-        "Veri Tabanı ve SQL",
-        "Bilgisayar Ağları ve İşletim Sistemleri"
+        "yaşa uygun içerikler sunup sunmadığı",
+        "deep fake içeriklerin varlığı",
+        "kullanım süresi konusunda sınırlar belirlemek"
       ],
-      "expected_answer_facts": ["Algoritma", "SQL", "İşletim Sistemleri"],
+      "expected_answer_facts": ["yaşa uygun", "deep fake", "kullanım süresi", "gizlilik"],
       "answerable": true
     },
     {
       "id": "q15",
-      "category": "unanswerable_missing",
-      "question": "Ziraat Bankası Uzman Yardımcılarının başlangıç aylık maaşı ve yemek yardımı tutarı ne kadardır?",
-      "expected_answer": "Belgede maaş veya yemek yardımı tutarına ilişkin bilgi bulunmamaktadır.",
-      "expected_source": null,
-      "expected_pages": [],
-      "relevant_evidence": [],
-      "expected_answer_facts": [],
-      "answerable": false
+      "category": "table",
+      "question": "Tablo 1'e göre Geleneksel YZ ile ÜYZ arasındaki amaç, algoritma ve değerlendirme farkları nelerdir?",
+      "expected_answer": "Tablo 1'e göre geleneksel YZ önceden tanımlanmış veri kümesiyle belirli problemleri çözmeyi amaçlar, kural tabanlı sistemler veya karar ağaçları gibi modeller kullanır ve doğruluk, kesinlik ve duyarlılık gibi göreve özgü metriklerle değerlendirilir; ÜYZ ise özgün yeni içerikler üretmeyi amaçlar, esnek sinir ağı algoritmaları kullanır ve çıktıları daha öznel olup güvenilirlik değerlendirmesi önem taşır.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [9],
+      "relevant_evidence": [
+        "Tablo 1: Geleneksel YZ ile ÜYZ Teknolojisinin Karşılaştırılması",
+        "doğruluk, kesinlik ve duyarlılık"
+      ],
+      "expected_answer_facts": ["yeni içerikler", "kural tabanlı", "sinir ağı", "doğruluk"],
+      "answerable": true
     },
     {
       "id": "q16",
-      "category": "unanswerable_missing",
-      "question": "Kırmızı elma tatlısı tarifi ve fırında pişirme süresi nedir?",
-      "expected_answer": "Belgede bu soruya ilişkin herhangi bir bilgi bulunmamaktadır.",
-      "expected_source": null,
-      "expected_pages": [],
-      "relevant_evidence": [],
-      "expected_answer_facts": [],
-      "answerable": false
+      "category": "table",
+      "question": "Tablo 2'de metin üreten YZ ile görsel üreten YZ kategorilerinde hangi başlıca yöntemler listelenmektedir?",
+      "expected_answer": "Tablo 2'de metin üreten YZ kapsamında Büyük Dil Modelleri (LLM) ve Üretken Önceden Eğitilmiş Dönüştürücü (GPT); görsel üreten YZ kapsamında ise Çekişmeli Üretken Ağlar (GANs) ve Varyasyonel Otomatik Kodlayıcılar (VAEs) yer almaktadır.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [12],
+      "relevant_evidence": [
+        "Tablo 2: ÜYZ’de Kullanılan Başlıca Yöntemler",
+        "Büyük Dil Modelleri",
+        "Çekişmeli Üretken Ağlar"
+      ],
+      "expected_answer_facts": ["Büyük Dil Modelleri", "GPT", "GAN", "VAE"],
+      "answerable": true
     },
     {
       "id": "q17",
-      "category": "unanswerable_insufficient",
-      "question": "İkinci aşamadaki sözlü mülakat tam olarak hangi tarihte, saat kaçta ve hangi binada yapılacaktır?",
-      "expected_answer": "Belgede mülakatın kesin tarihi, saati ve binası belirtilmemiştir; bunların sonradan ilan edileceği yazmaktadır.",
+      "category": "table",
+      "question": "6698 sayılı Kanunun 4. maddesinde sayılan kişisel verilerin işlenmesindeki genel ilkeler listesi nelerden oluşur?",
+      "expected_answer": "Kanunun 4. maddesinde sayılan genel ilkeler; hukuka ve dürüstlük kurallarına uygun olma, doğru ve gerektiğinde güncel olma, belirli, açık ve meşru amaçlar için işlenme, işlendikleri amaçla bağlantılı, sınırlı ve ölçülü olma ile ilgili mevzuatta öngörülen veya işlendikleri amaç için gerekli olan süre kadar muhafaza edilmedir.",
+      "expected_source": "sample.pdf",
+      "expected_pages": [30],
+      "relevant_evidence": [
+        "Hukuka ve dürüstlük kurallarına uygun olma",
+        "İşlendikleri amaçla bağlantılı, sınırlı ve ölçülü olma"
+      ],
+      "expected_answer_facts": ["hukuka ve dürüstlük", "güncel", "meşru", "ölçülü", "muhafaza"],
+      "answerable": true
+    },
+    {
+      "id": "q18",
+      "category": "unanswerable_missing",
+      "question": "6698 sayılı Kanuna göre 2026 yılında veri ihlali bildirimini yapmayan veri sorumlularına uygulanacak idari para cezalarının alt ve üst tutarları kaç TL'dir?",
+      "expected_answer": "Rehberde idari para cezası tutarlarına ilişkin bir bilgi yer almamaktadır.",
       "expected_source": null,
       "expected_pages": [],
       "relevant_evidence": [],
@@ -245,10 +256,21 @@
       "answerable": false
     },
     {
-      "id": "q18",
+      "id": "q19",
+      "category": "unanswerable_missing",
+      "question": "GPT-5 ve Claude 4 modellerinin parametre sayıları ile milyon token başına API kullanım ücretleri ne kadardır?",
+      "expected_answer": "Rehberde bu modellerin parametre sayıları veya API kullanım ücretleri yer almamaktadır.",
+      "expected_source": null,
+      "expected_pages": [],
+      "relevant_evidence": [],
+      "expected_answer_facts": [],
+      "answerable": false
+    },
+    {
+      "id": "q20",
       "category": "unanswerable_insufficient",
-      "question": "Ziraat Bankası Genel Müdürlük binasının açık sokak adresi ve metro ulaşım bilgileri nelerdir?",
-      "expected_answer": "Belgede Genel Müdürlük binasının açık adresi veya metro ulaşım bilgisi yer almamaktadır.",
+      "question": "Kişisel Verileri Koruma Kurumunun 2025 yılı toplam bütçesi ve Kurumda çalışan uzman personel sayısı kaçtır?",
+      "expected_answer": "Rehberde Kişisel Verileri Koruma Kurumunun bütçesi veya çalışan personel sayısına dair bilgi bulunmamaktadır.",
       "expected_source": null,
       "expected_pages": [],
       "relevant_evidence": [],

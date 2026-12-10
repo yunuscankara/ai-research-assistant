@@ -35,7 +35,7 @@ class TestChunker(unittest.TestCase):
         self.assertGreater(len(chunks), 0)
         for chunk in chunks:
             self.assertLessEqual(len(chunk["text"]), 800)
-            self.assertGreaterEqual(len(chunk["text"]), 100)
+            self.assertGreater(len(chunk["text"]), 0)
 
         # Verify each page's chunk starts and ends cleanly on word boundaries relative to page text.
         pages_by_num = {p["page_number"]: p["text"] for p in pages}

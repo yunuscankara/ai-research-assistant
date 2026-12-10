@@ -48,14 +48,15 @@ class TestEvaluation(unittest.TestCase):
     def test_golden_dataset_is_valid_and_covers_required_categories(self):
         dataset = load_golden_dataset("eval/golden_dataset.json")
         items = dataset["items"]
-        self.assertGreaterEqual(len(items), 15)
+        self.assertEqual(len(items), 20)
+        self.assertIn("KVKK", dataset.get("document_title", ""))
 
         answerables = [item for item in items if item["answerable"]]
         unanswerables = [item for item in items if not item["answerable"]]
         categories = {item["category"] for item in items}
 
-        self.assertGreaterEqual(len(answerables), 10)
-        self.assertGreaterEqual(len(unanswerables), 3)
+        self.assertEqual(len(answerables), 17)
+        self.assertEqual(len(unanswerables), 3)
         self.assertTrue(
             {"direct", "multi_fact", "semantic", "table"}.issubset(categories)
         )
@@ -215,6 +216,35 @@ class TestEvaluation(unittest.TestCase):
             "Answer: Ziraat Bankası Uzman Yardımcılarının başlangıç maaşı hakkında verilen bilgilerde belirtildiği yok."
         )
         self.assertTrue(is_abstention_answer(salary_yok_output))
+
+        # KVKK live Ollama refusal variants ("veri yoktur", "başvurulamamıştır", "belirtmedi").
+        kvkk_refusal_output = (
+            "Kaynak: sample.pdf, Sayfa: 43\n\n"
+            "Girilen bilgilere göre, 6698 sayılı Kanuna ilişkin veri yoktur. "
+            "Bu nedenle, 2026 yılında idari para cezalarının alt ve üst tutarlarını belirlemek için "
+            "verilen kaynaklara başvurulamamıştır."
+        )
+        self.assertTrue(is_abstention_answer(kvkk_refusal_output))
+        self.assertTrue(
+            is_abstention_answer(
+                "Kaynak: sample.pdf, Sayfa: 43\n\n"
+                "Girilen metin, 6698 sayılı Kanunun 2026 yılında idari para cezalarının alt ve üst tutarlarını belirtmedi."
+            )
+        )
+        self.assertTrue(is_abstention_answer("İstenen tutar kaynakta belirtilmedi."))
+        self.assertTrue(is_abstention_answer("Bu ayrıntı kaynakta yer almıyor."))
+
+        # Domain-specific negative factual statements MUST NOT be classified as abstentions.
+        self.assertFalse(
+            is_abstention_answer(
+                "6698 sayılı Kanunun 5. maddesinde sayılan işleme şartları arasında hiyerarşi bulunmamaktadır."
+            )
+        )
+        self.assertFalse(
+            is_abstention_answer(
+                "Özel nitelikli kişisel verilerde meşru menfaat şartı mevcut değildir."
+            )
+        )
 
     def test_evaluate_pipeline_end_to_end_with_mock_llm_and_json_save(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
