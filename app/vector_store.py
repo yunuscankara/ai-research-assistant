@@ -1,20 +1,86 @@
+import hashlib
+import os
+
 import chromadb
 
 
-def create_vector_store():
-    client = chromadb.PersistentClient(
-        path="./chroma_db"
-    )
+DEFAULT_DB_PATH = "./chroma_db"
+DEFAULT_COLLECTION_NAME = "research_documents"
+
+
+def get_configured_max_distance(default: float = 0.50) -> float:
+    """Read configurable cosine distance threshold from RAG_MAX_DISTANCE env var."""
+    raw_value = os.getenv("RAG_MAX_DISTANCE")
+    if raw_value is None or not raw_value.strip():
+        return default
+
+    threshold = float(raw_value)
+    if threshold < 0:
+        raise ValueError("RAG_MAX_DISTANCE cannot be negative.")
+    return threshold
+
+
+def create_vector_store(
+    persist_directory: str = DEFAULT_DB_PATH,
+    collection_name: str = DEFAULT_COLLECTION_NAME,
+):
+    """Initialize or open a persistent ChromaDB collection."""
+    client = chromadb.PersistentClient(path=persist_directory)
 
     collection = client.get_or_create_collection(
-        name="research_documents",
+        name=collection_name,
         metadata={"hnsw:space": "cosine"},
     )
 
     return collection
 
 
-def add_chunks_to_store(chunks, embeddings, collection):
+def build_document_id(source_identifier: str, doc_hash: str) -> str:
+    """Build a stable, unique document identifier from source and content hash."""
+    raw = f"{source_identifier}:{doc_hash}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def _compute_chunks_hash(chunks: list[dict], source: str) -> str:
+    """Fallback deterministic hash when callers do not pass a PDF file hash."""
+    hasher = hashlib.sha256()
+    hasher.update(source.encode("utf-8"))
+    for chunk in chunks:
+        hasher.update(str(chunk.get("page_number", "")).encode("utf-8"))
+        hasher.update(chunk["text"].encode("utf-8"))
+    return hasher.hexdigest()
+
+
+def is_document_indexed(
+    collection,
+    doc_hash: str,
+    source: str | None = None,
+    source_path: str | None = None,
+) -> bool:
+    """Return True if an unchanged document with the same hash is already stored."""
+    filters = [{"doc_hash": doc_hash}]
+    if source_path is not None:
+        filters.append({"source_path": str(source_path)})
+    elif source is not None:
+        filters.append({"source": source})
+
+    where_clause = filters[0] if len(filters) == 1 else {"$and": filters}
+    existing = collection.get(where=where_clause, limit=1, include=[])
+    return bool(existing.get("ids"))
+
+
+def add_chunks_to_store(
+    chunks: list[dict],
+    embeddings,
+    collection,
+    source: str | None = None,
+    doc_hash: str | None = None,
+    source_path: str | None = None,
+) -> bool:
+    """Store document chunks incrementally without wiping unrelated documents.
+
+    Returns True if chunks were inserted/updated, or False if skipped as unchanged.
+    """
     if not chunks:
         raise ValueError("Cannot store empty chunks.")
 
@@ -23,33 +89,106 @@ def add_chunks_to_store(chunks, embeddings, collection):
             "The number of chunks must match the number of embeddings."
         )
 
-    existing_ids = collection.get()["ids"]
+    doc_source = source or chunks[0].get("source") or "unknown.pdf"
+    resolved_source_path = str(source_path or doc_source)
+    resolved_hash = doc_hash or _compute_chunks_hash(chunks, resolved_source_path)
 
-    if existing_ids:
-        collection.delete(ids=existing_ids)
+    if is_document_indexed(
+        collection,
+        doc_hash=resolved_hash,
+        source=doc_source,
+        source_path=resolved_source_path if source_path is not None else None,
+    ):
+        return False
+
+    # Remove only stale chunks belonging to this specific document (never the whole collection).
+    existing_for_source = collection.get(
+        where={"source": doc_source},
+        include=["metadatas"],
+    )
+    stale_ids: list[str] = []
+    for existing_id, meta in zip(
+        existing_for_source.get("ids", []),
+        existing_for_source.get("metadatas", []),
+    ):
+        existing_path = (meta or {}).get("source_path")
+        if source_path is None or existing_path is None or existing_path == resolved_source_path:
+            stale_ids.append(existing_id)
+
+    if stale_ids:
+        collection.delete(ids=stale_ids)
+
+    doc_id = build_document_id(resolved_source_path, resolved_hash)
+    embeddings_list = (
+        embeddings.tolist() if hasattr(embeddings, "tolist") else list(embeddings)
+    )
 
     collection.upsert(
-        ids=[f"chunk_{i}" for i in range(len(chunks))],
+        ids=[f"{doc_id}_chunk_{i}" for i in range(len(chunks))],
         documents=[chunk["text"] for chunk in chunks],
-        embeddings=embeddings.tolist(),
+        embeddings=embeddings_list,
         metadatas=[
             {
+                "doc_id": doc_id,
+                "doc_hash": resolved_hash,
                 "chunk_index": i,
                 "page_number": chunk["page_number"],
-                "source": "sample.pdf",
+                "source": chunk.get("source", doc_source),
+                "source_path": resolved_source_path,
             }
             for i, chunk in enumerate(chunks)
         ],
     )
 
-    print(f"Stored {len(chunks)} chunks in ChromaDB.")
+    return True
+
+
+def filter_results_by_distance(
+    results: dict,
+    max_distance: float | None = None,
+) -> list[dict]:
+    """Convert raw ChromaDB query output into distance-filtered evidence records."""
+    if max_distance is not None and max_distance < 0:
+        raise ValueError("max_distance cannot be negative.")
+
+    documents = (results.get("documents") or [[]])[0]
+    ids = (results.get("ids") or [[]])[0]
+    metadatas = (results.get("metadatas") or [[]])[0]
+    distances = (results.get("distances") or [[]])[0]
+
+    evidence: list[dict] = []
+    for chunk_id, doc_text, metadata, distance in zip(
+        ids, documents, metadatas, distances
+    ):
+        if max_distance is not None and distance > max_distance:
+            continue
+        evidence.append(
+            {
+                "id": chunk_id,
+                "text": doc_text,
+                "metadata": metadata or {},
+                "distance": float(distance),
+            }
+        )
+
+    evidence.sort(key=lambda item: item["distance"])
+    return evidence
 
 
 def search_similar_chunks(
     query_embedding,
     collection,
-    n_results=5,
-):
+    n_results: int = 5,
+    max_distance: float | None = None,
+    where: dict | None = None,
+) -> dict:
+    """Query ChromaDB for similar chunks, optionally filtering by cosine distance."""
+    if n_results <= 0:
+        raise ValueError("n_results must be greater than 0.")
+
+    if max_distance is not None and max_distance < 0:
+        raise ValueError("max_distance cannot be negative.")
+
     collection_count = collection.count()
 
     if collection_count == 0:
@@ -60,7 +199,29 @@ def search_similar_chunks(
             "distances": [[]],
         }
 
-    return collection.query(
-        query_embeddings=[query_embedding.tolist()],
-        n_results=min(n_results, collection_count),
+    query_vector = (
+        query_embedding.tolist()
+        if hasattr(query_embedding, "tolist")
+        else list(query_embedding)
     )
+
+    query_kwargs = {
+        "query_embeddings": [query_vector],
+        "n_results": min(n_results, collection_count),
+        "include": ["documents", "metadatas", "distances"],
+    }
+    if where is not None:
+        query_kwargs["where"] = where
+
+    raw_results = collection.query(**query_kwargs)
+
+    if max_distance is None:
+        return raw_results
+
+    filtered = filter_results_by_distance(raw_results, max_distance=max_distance)
+    return {
+        "ids": [[item["id"] for item in filtered]],
+        "documents": [[item["text"] for item in filtered]],
+        "metadatas": [[item["metadata"] for item in filtered]],
+        "distances": [[item["distance"] for item in filtered]],
+    }
