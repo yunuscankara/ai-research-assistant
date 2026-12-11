@@ -2,12 +2,23 @@ import argparse
 import json
 import re
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from app.config import DEFAULT_CONFIG
 from app.embedding import generate_embeddings, load_embedding_model
+from app.hybrid_search import (
+    BM25Index,
+    filter_hybrid_evidence,
+    hybrid_search_chunks,
+)
 from app.llm import check_ollama_health, generate_answer
+from app.reranker import (
+    hybrid_rerank_search_chunks,
+    load_reranker_model,
+    rerank_candidates,
+)
 from app.vector_store import (
     create_vector_store,
     filter_results_by_distance,
@@ -136,6 +147,8 @@ _ABSTENTION_CLAUSE_PATTERNS = (
     "veri yoktur",
     "veri yok",
     "başvurulamamıştır",
+    "başvurulamamaktadır",
+    "başvurulamıyor",
     "belirtildiği yok",
     "kaynakta belirtilmedi",
     "kaynaklarda belirtilmedi",
@@ -160,7 +173,7 @@ _ABSTENTION_CLAUSE_PATTERNS = (
 
 _ABSTENTION_CLAUSE_REGEXES = (
     re.compile(
-        r"\b(?:kaynak|kaynaklar|kaynakta|kaynaklarda|metin|metinde|belge|belgede|rehber|rehberde|doküman|dokümanda|parça|parçalarda|kanıt|kanıtlar)(?:[a-zçğıöşü']*)\b.*\b(?:belirtmedi|belirtilmedi|vermedi|vermemektedir|vermemiştir|içermemektedir|sağlamamaktadır|açıklamamaktadır|bulunmamaktadır|bulunmamaktaydı|bulunmuyor|bulunamadı|yoktur|başvurulamamıştır)\b"
+        r"\b(?:kaynak|kaynaklar|kaynakta|kaynaklarda|metin|metinde|belge|belgede|rehber|rehberde|doküman|dokümanda|parça|parçalarda|kanıt|kanıtlar)(?:[a-zçğıöşü']*)\b.*\b(?:belirtmedi|belirtilmedi|vermedi|vermemektedir|vermemiştir|içermemektedir|sağlamamaktadır|açıklamamaktadır|bulunmamaktadır|bulunmamaktaydı|bulunmuyor|bulunamadı|yoktur|başvurulamamıştır|başvurulamamaktadır)\b"
     ),
     re.compile(
         r"\b(?:bilgi|bilgisi|bilgiler|veri|veriler|açıklama|detay|ayrıntı|kayıt|bulgu)\b.*\b(?:bulunmamaktadır|bulunmamaktaydı|bulunmamakta|bulunmuyor|bulunamadı|verilmemiştir|verilmemiş|verilmemekte|sağlanmamıştır|sağlanmamış|mevcut değildir|mevcut değil|yoktur)\b"
@@ -343,6 +356,8 @@ def _strip_citation_markup(text: str) -> str:
     cleaned = _GENERIC_PAREN_CITATION_RE.sub(" ", cleaned)
     cleaned = _RAW_CITATION_RE.sub(" ", cleaned)
     cleaned = _RAW_PAGE_REF_RE.sub(" ", cleaned)
+    # Remove Turkish case suffixes detached when stripping citations like "Sayfa: 43'de".
+    cleaned = re.sub(r"(?:^|\s)'[a-zçğıöşü]+\b", " ", cleaned)
     # Remove leading standalone citation labels such as "Kaynak: sample.pdf, Sayfa: 5'ten alıntılmıştır."
     cleaned = re.sub(
         r"(?im)^\s*(?:Kaynak|Kayıt)\s*:.*?(?:alıntılmıştır\.?)?\s*$",
@@ -366,6 +381,19 @@ def _split_answer_clauses(body: str) -> list[str]:
     return clauses
 
 
+_QUESTION_RESTATEMENT_OR_NEED_REGEXES = (
+    re.compile(
+        r"\b(?:bulmak|belirlemek|hesaplamak|öğrenmek|yanıtlamak|cevaplamak)\s+için\b.*\b(?:gereken|gerekli|yeterli|ek)\s+(?:bilgi|veri|kaynak|detay)\b"
+    ),
+    re.compile(
+        r"\b(?:bilgi|bilgiler|veri|veriler|detay|ayrıntı)\s+(?:verilmesi|sağlanması|sunulması|paylaşılması)\s+(?:gerekmektedir|gerekiyor|gerekir|lazımdır)\b"
+    ),
+    re.compile(
+        r"\b(?:bilgiye|veriye|kaynağa|detaya)\s+(?:ihtiyaç|gerek)\s+(?:vardır|duyulmaktadır|bulunmaktadır)\b"
+    ),
+)
+
+
 def _is_abstention_clause(clause: str) -> bool:
     """Return True if a single clause expresses inability to answer from the document."""
     norm = normalize_turkish_text(clause)
@@ -374,6 +402,12 @@ def _is_abstention_clause(clause: str) -> bool:
     if any(pattern in norm for pattern in _ABSTENTION_CLAUSE_PATTERNS):
         return True
     return any(regex.search(norm) for regex in _ABSTENTION_CLAUSE_REGEXES)
+
+
+def _is_question_restatement_or_need_clause(clause: str) -> bool:
+    """Return True if a clause only restates the query's information need without answering it."""
+    norm = normalize_turkish_text(clause)
+    return any(regex.search(norm) for regex in _QUESTION_RESTATEMENT_OR_NEED_REGEXES)
 
 
 def is_abstention_answer(answer: str) -> bool:
@@ -392,6 +426,9 @@ def is_abstention_answer(answer: str) -> bool:
     for clause in clauses:
         if _is_abstention_clause(clause):
             abstention_count += 1
+        elif _is_question_restatement_or_need_clause(clause):
+            # Question restatements / info-need wrappers are non-substantive, not factual answers.
+            continue
         else:
             norm_clause = normalize_turkish_text(clause)
             content_tokens = [
@@ -571,10 +608,30 @@ def evaluate_pipeline(
     answer_fn=None,
     evaluation_mode: str | None = None,
     embedding_model=None,
+    retrieval_mode: str = "dense",
+    hybrid_candidate_k: int = DEFAULT_CONFIG.hybrid_candidate_k,
+    rrf_k: int = DEFAULT_CONFIG.rrf_k,
+    reranker_model=None,
+    rerank_candidate_k: int = DEFAULT_CONFIG.rerank_candidate_k,
+    rerank_batch_size: int = DEFAULT_CONFIG.rerank_batch_size,
 ) -> dict:
     """Run isolated RAG retrieval and optional answer-quality evaluation on a Golden Dataset."""
+    mode = retrieval_mode.strip().lower()
+    if mode not in {"dense", "hybrid", "hybrid-rerank"}:
+        raise ValueError(
+            f"Unsupported retrieval_mode '{retrieval_mode}'. "
+            "Expected 'dense', 'hybrid', or 'hybrid-rerank'."
+        )
+
     items = dataset["items"]
     model = embedding_model or load_embedding_model()
+
+    reranker_load_ms = 0.0
+    active_reranker = reranker_model
+    if mode == "hybrid-rerank" and active_reranker is None:
+        t_rerank_load0 = time.perf_counter()
+        active_reranker = load_reranker_model()
+        reranker_load_ms = (time.perf_counter() - t_rerank_load0) * 1000.0
 
     ollama_status = None
     active_answer_fn = answer_fn
@@ -609,21 +666,106 @@ def evaluate_pipeline(
             for pdf_path in pdf_paths
         ]
 
+        bm25_build_ms = 0.0
+        bm25_index = None
+        if mode in {"hybrid", "hybrid-rerank"}:
+            t_build0 = time.perf_counter()
+            bm25_index = BM25Index.from_collection(collection)
+            bm25_build_ms = (time.perf_counter() - t_build0) * 1000.0
+
         per_item_results: list[dict] = []
+        dense_times_ms: list[float] = []
+        bm25_times_ms: list[float] = []
+        hybrid_times_ms: list[float] = []
+        rerank_times_ms: list[float] = []
 
         for item in items:
             question = item["question"]
             query_embedding = generate_embeddings([question], model)[0]
-            raw_results = search_similar_chunks(
-                query_embedding,
-                collection,
-                n_results=top_k,
-                max_distance=None,
-            )
-            raw_candidates = filter_results_by_distance(raw_results, max_distance=None)
-            usable_candidates = filter_results_by_distance(
-                raw_results, max_distance=max_distance
-            )
+
+            if mode == "dense":
+                t0 = time.perf_counter()
+                raw_results = search_similar_chunks(
+                    query_embedding,
+                    collection,
+                    n_results=top_k,
+                    max_distance=None,
+                )
+                dense_times_ms.append((time.perf_counter() - t0) * 1000.0)
+                raw_candidates = filter_results_by_distance(
+                    raw_results, max_distance=None
+                )
+                usable_candidates = filter_results_by_distance(
+                    raw_results, max_distance=max_distance
+                )
+            elif mode == "hybrid":
+                fetch_k = max(hybrid_candidate_k, top_k)
+                t_dense0 = time.perf_counter()
+                raw_dense = search_similar_chunks(
+                    query_embedding,
+                    collection,
+                    n_results=fetch_k,
+                    max_distance=None,
+                )
+                filter_results_by_distance(raw_dense, max_distance=None)
+                dense_times_ms.append((time.perf_counter() - t_dense0) * 1000.0)
+
+                t_bm250 = time.perf_counter()
+                bm25_index.search(question, top_k=fetch_k)
+                bm25_times_ms.append((time.perf_counter() - t_bm250) * 1000.0)
+
+                t_rrf0 = time.perf_counter()
+                hybrid_out = hybrid_search_chunks(
+                    query=question,
+                    query_embedding=query_embedding,
+                    collection=collection,
+                    n_results=top_k,
+                    candidate_k=hybrid_candidate_k,
+                    rrf_k=rrf_k,
+                    bm25_index=bm25_index,
+                )
+                hybrid_times_ms.append((time.perf_counter() - t_rrf0) * 1000.0)
+
+                raw_candidates = hybrid_out["evidence"]
+                usable_candidates = filter_hybrid_evidence(
+                    raw_candidates,
+                    raw_top_distance=hybrid_out["raw_top_distance"],
+                    max_distance=max_distance,
+                )
+            else:
+                pool_k = max(rerank_candidate_k, top_k)
+                fetch_k = max(hybrid_candidate_k, pool_k)
+
+                t_hyb0 = time.perf_counter()
+                hybrid_pool_out = hybrid_search_chunks(
+                    query=question,
+                    query_embedding=query_embedding,
+                    collection=collection,
+                    n_results=pool_k,
+                    candidate_k=fetch_k,
+                    rrf_k=rrf_k,
+                    bm25_index=bm25_index,
+                )
+                hybrid_ms = (time.perf_counter() - t_hyb0) * 1000.0
+                hybrid_times_ms.append(hybrid_ms)
+
+                t_rerank0 = time.perf_counter()
+                reranked_out = rerank_candidates(
+                    query=question,
+                    candidates=hybrid_pool_out["evidence"],
+                    reranker_model=active_reranker,
+                    top_k=top_k,
+                    batch_size=rerank_batch_size,
+                )
+                rerank_times_ms.append((time.perf_counter() - t_rerank0) * 1000.0)
+
+                raw_candidates = reranked_out
+                usable_candidates = filter_hybrid_evidence(
+                    raw_candidates,
+                    raw_top_distance=hybrid_pool_out["raw_top_distance"],
+                    max_distance=max_distance,
+                )
+
             retrieval_eval = evaluate_retrieval_for_item(
                 item, raw_candidates, top_k=top_k
             )
@@ -646,6 +788,13 @@ def evaluate_pipeline(
                     max_distance=max_distance,
                     apply_threshold=True,
                     answer_fn=active_answer_fn,
+                    retrieval_mode=mode,
+                    hybrid_candidate_k=hybrid_candidate_k,
+                    rrf_k=rrf_k,
+                    bm25_index=bm25_index,
+                    reranker_model=active_reranker,
+                    rerank_candidate_k=rerank_candidate_k,
+                    rerank_batch_size=rerank_batch_size,
                 )
 
                 if item["answerable"]:
@@ -833,6 +982,20 @@ def evaluate_pipeline(
             "total_questions": len(items),
             "top_k": top_k,
             "max_distance": max_distance,
+            "retrieval_mode": mode,
+            "hybrid_candidate_k": (
+                hybrid_candidate_k if mode in {"hybrid", "hybrid-rerank"} else None
+            ),
+            "rrf_k": rrf_k if mode in {"hybrid", "hybrid-rerank"} else None,
+            "reranker_model": (
+                DEFAULT_CONFIG.reranker_model_name if mode == "hybrid-rerank" else None
+            ),
+            "rerank_candidate_k": (
+                rerank_candidate_k if mode == "hybrid-rerank" else None
+            ),
+            "rerank_batch_size": (
+                rerank_batch_size if mode == "hybrid-rerank" else None
+            ),
             "chunk_size": DEFAULT_CONFIG.chunk_size,
             "chunk_overlap": DEFAULT_CONFIG.chunk_overlap,
             "embedding_model": DEFAULT_CONFIG.embedding_model_name,
@@ -840,6 +1003,30 @@ def evaluate_pipeline(
             "evaluation_mode": resolved_mode,
             "ollama_status": ollama_status,
             "indexed_documents": indexed_docs,
+            "timing_ms": {
+                "bm25_index_build_ms": round(bm25_build_ms, 3),
+                "reranker_load_ms": round(reranker_load_ms, 3),
+                "avg_dense_query_ms": round(
+                    sum(dense_times_ms) / max(len(dense_times_ms), 1), 3
+                )
+                if dense_times_ms
+                else 0.0,
+                "avg_bm25_query_ms": round(
+                    sum(bm25_times_ms) / max(len(bm25_times_ms), 1), 3
+                )
+                if bm25_times_ms
+                else 0.0,
+                "avg_hybrid_query_ms": round(
+                    sum(hybrid_times_ms) / max(len(hybrid_times_ms), 1), 3
+                )
+                if hybrid_times_ms
+                else 0.0,
+                "avg_rerank_query_ms": round(
+                    sum(rerank_times_ms) / max(len(rerank_times_ms), 1), 3
+                )
+                if rerank_times_ms
+                else 0.0,
+            },
         },
         "retrieval_metrics": retrieval_metrics,
         "answer_quality_metrics": answer_quality_metrics,
@@ -986,6 +1173,30 @@ def _parse_args():
         default=DEFAULT_CONFIG.eval_results_path,
         help=f"Output JSON report path (default: {DEFAULT_CONFIG.eval_results_path}).",
     )
+    parser.add_argument(
+        "--retrieval-mode",
+        choices=["dense", "hybrid", "hybrid-rerank"],
+        default="dense",
+        help="Retrieval mode for evaluation: 'dense', 'hybrid', or 'hybrid-rerank' (default: dense).",
+    )
+    parser.add_argument(
+        "--hybrid-k",
+        type=int,
+        default=DEFAULT_CONFIG.hybrid_candidate_k,
+        help=f"Candidate count fetched from each retriever in hybrid mode (default: {DEFAULT_CONFIG.hybrid_candidate_k}).",
+    )
+    parser.add_argument(
+        "--rrf-k",
+        type=int,
+        default=DEFAULT_CONFIG.rrf_k,
+        help=f"Reciprocal Rank Fusion constant k (default: {DEFAULT_CONFIG.rrf_k}).",
+    )
+    parser.add_argument(
+        "--rerank-candidates",
+        type=int,
+        default=DEFAULT_CONFIG.rerank_candidate_k,
+        help=f"RRF candidate pool size for Cross-Encoder reranking (default: {DEFAULT_CONFIG.rerank_candidate_k}).",
+    )
     return parser.parse_args()
 
 
@@ -1002,6 +1213,10 @@ def main():
         top_k=args.top_k,
         max_distance=args.max_distance,
         include_generation=args.run_llm,
+        retrieval_mode=args.retrieval_mode,
+        hybrid_candidate_k=args.hybrid_k,
+        rrf_k=args.rrf_k,
+        rerank_candidate_k=args.rerank_candidates,
     )
     print(format_evaluation_report(report))
     saved_path = save_evaluation_report(report, args.output)

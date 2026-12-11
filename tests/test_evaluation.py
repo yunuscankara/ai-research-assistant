@@ -231,10 +231,18 @@ class TestEvaluation(unittest.TestCase):
                 "Girilen metin, 6698 sayılı Kanunun 2026 yılında idari para cezalarının alt ve üst tutarlarını belirtmedi."
             )
         )
+        self.assertTrue(
+            is_abstention_answer(
+                "Kaynak: sample.pdf, Sayfa: 43\n\n"
+                "Girilen bilgilerde, 6698 sayılı Kanuna ilişkin bilgiler bulunmamaktadır. "
+                "Bu nedenle, 2026 yılında idari para cezalarının alt ve üst tutarlarını belirlemek için "
+                "verilen kaynaklara başvurulamamaktadır."
+            )
+        )
         self.assertTrue(is_abstention_answer("İstenen tutar kaynakta belirtilmedi."))
         self.assertTrue(is_abstention_answer("Bu ayrıntı kaynakta yer almıyor."))
 
-        # Domain-specific negative factual statements MUST NOT be classified as abstentions.
+        # Domain-specific negative or positive factual statements MUST NOT be classified as abstentions.
         self.assertFalse(
             is_abstention_answer(
                 "6698 sayılı Kanunun 5. maddesinde sayılan işleme şartları arasında hiyerarşi bulunmamaktadır."
@@ -245,6 +253,32 @@ class TestEvaluation(unittest.TestCase):
                 "Özel nitelikli kişisel verilerde meşru menfaat şartı mevcut değildir."
             )
         )
+        self.assertFalse(is_abstention_answer("Mevcut değildir."))
+        self.assertFalse(is_abstention_answer("Kanunda açıkça düzenlenmiştir."))
+
+        # Two-sentence refusal explaining no info in source MUST be abstention.
+        self.assertTrue(
+            is_abstention_answer(
+                "Verilen kaynaklarda 2026 yılı ceza tutarları yer almamaktadır. "
+                "Rehberde bu konuda herhangi bir bilgi bulunmamaktadır."
+            )
+        )
+
+        # Question restatement / information-need intro + explicit source insufficiency MUST be abstention.
+        live_ollama_restatement_refusal = (
+            "Kaynak: sample.pdf, Sayfa: 43'de verilen bilgilerle ilgili olarak 6698 sayılı Kanunun "
+            "2026 yılında idari para cezalarının alt ve üst tutarlarını bulmak için gereken bilgi "
+            "verilmesi gerekmektedir. Ancak, verilen kaynaklarda 2026 yılı için idari para ceza "
+            "tutarları hakkında genel bir bilgi bulunmamaktadır."
+        )
+        self.assertTrue(is_abstention_answer(live_ollama_restatement_refusal))
+
+        # Substantive partial factual answer + missing extra detail note MUST NOT be full abstention.
+        partial_answer_with_missing_extra = (
+            "Veri sorumlusu, kişisel verilerin işleme amaçlarını belirleyen gerçek veya tüzel kişidir "
+            "(Kaynak: sample.pdf, Sayfa: 27). Ancak bu kişiye uygulanacak maaş tutarı kaynakta belirtilmedi."
+        )
+        self.assertFalse(is_abstention_answer(partial_answer_with_missing_extra))
 
     def test_evaluate_pipeline_end_to_end_with_mock_llm_and_json_save(self):
         with tempfile.TemporaryDirectory() as tmp_dir:

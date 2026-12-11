@@ -1,3 +1,5 @@
+import os
+
 import requests
 
 from app.config import DEFAULT_CONFIG
@@ -5,6 +7,7 @@ from app.config import DEFAULT_CONFIG
 OLLAMA_URL = DEFAULT_CONFIG.ollama_url
 MODEL_NAME = DEFAULT_CONFIG.ollama_model
 DEFAULT_TIMEOUT = DEFAULT_CONFIG.ollama_timeout
+DEFAULT_TEMPERATURE = DEFAULT_CONFIG.ollama_temperature
 
 
 def _derive_tags_url(chat_url: str) -> str:
@@ -72,6 +75,17 @@ Follow these rules:
 """.strip()
 
 
+def _get_configured_temperature(default: float = DEFAULT_TEMPERATURE) -> float:
+    """Resolve Ollama sampling temperature from OLLAMA_TEMPERATURE env var or default."""
+    raw_value = os.getenv("OLLAMA_TEMPERATURE")
+    if raw_value is None or not raw_value.strip():
+        return default
+    temp = float(raw_value)
+    if temp < 0:
+        raise ValueError("OLLAMA_TEMPERATURE cannot be negative.")
+    return temp
+
+
 def generate_answer(
     question: str,
     context: str,
@@ -79,6 +93,7 @@ def generate_answer(
     ollama_url: str = OLLAMA_URL,
     model_name: str = MODEL_NAME,
     timeout: int = DEFAULT_TIMEOUT,
+    temperature: float | None = None,
 ) -> str:
     """Generate a grounded answer using retrieved document context."""
     if not question or not question.strip():
@@ -86,6 +101,12 @@ def generate_answer(
 
     if not context or not context.strip():
         raise ValueError("Context cannot be empty.")
+
+    resolved_temperature = (
+        _get_configured_temperature() if temperature is None else float(temperature)
+    )
+    if resolved_temperature < 0:
+        raise ValueError("temperature cannot be negative.")
 
     system_prompt = SYSTEM_PROMPT_TEMPLATE.format(
         response_language=response_language
@@ -114,7 +135,7 @@ def generate_answer(
                 "messages": messages,
                 "stream": False,
                 "options": {
-                    "temperature": 0.1,
+                    "temperature": resolved_temperature,
                 },
             },
             timeout=timeout,

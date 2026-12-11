@@ -1,0 +1,399 @@
+{
+  "metadata": {
+    "timestamp_utc": "2026-12-10T10:40:42.528703+00:00",
+    "dataset_name": "ai_research_assistant_kvkk_golden_v1",
+    "total_questions": 20,
+    "top_k": 5,
+    "max_distance": 0.5,
+    "retrieval_mode": "hybrid",
+    "hybrid_candidate_k": 20,
+    "rrf_k": 60,
+    "chunk_size": 800,
+    "chunk_overlap": 100,
+    "embedding_model": "paraphrase-multilingual-MiniLM-L12-v2",
+    "llm_model": "qwen2.5:3b",
+    "evaluation_mode": "retrieval_only",
+    "ollama_status": null,
+    "indexed_documents": [
+      {
+        "status": "indexed",
+        "source": "sample.pdf",
+        "doc_hash": "8738c491ba9933193c4d2144ec28938ff677239701aa850a9dfaf25256cdd90b",
+        "chunks_indexed": 299,
+        "pages_count": 63
+      }
+    ],
+    "timing_ms": {
+      "bm25_index_build_ms": 27.298,
+      "avg_dense_query_ms": 1.453,
+      "avg_bm25_query_ms": 0.614,
+      "avg_hybrid_query_ms": 1.931
+    }
+  },
+  "retrieval_metrics": {
+    "top_k": 5,
+    "max_distance": 0.5,
+    "answerable_count": 17,
+    "unanswerable_count": 3,
+    "recall_at_k": 0.7255,
+    "mrr": 0.6294,
+    "hit_rate_at_k": 0.8824,
+    "relevant_chunk_precision_at_k": 0.2471,
+    "avg_usable_evidence_answerable": 5.0,
+    "avg_usable_evidence_unanswerable": 5.0,
+    "total_usable_evidence_count": 100
+  },
+  "answer_quality_metrics": null,
+  "limitations": [
+    "Recall@K and MRR rely on substring evidence matching against Golden Dataset phrases; semantically equivalent paraphrases absent from 'relevant_evidence' are not counted.",
+    "Answer Support / Groundedness uses lexical token prefix and numeric matching against retrieved context; it cannot catch subtle logical inversions or row-column swaps inside complex tables.",
+    "Unanswerable rejection checks pre-LLM distance thresholding and Turkish/English abstention phrases; nuanced partial refusals may require manual review."
+  ],
+  "per_item_results": [
+    {
+      "id": "q01",
+      "category": "direct",
+      "question": "6698 sayılı Kanunun 3. maddesine göre kişisel veri nasıl tanımlanmaktadır?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q01",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.5,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.3025461435317993,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q02",
+      "category": "direct",
+      "question": "6698 sayılı Kanunun 3. maddesine göre veri sorumlusu ile veri işleyen kimdir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q02",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.4,
+        "relevant_chunks_found": 2,
+        "retrieved_count": 5,
+        "top_distance": 0.20275622606277466,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q03",
+      "category": "direct",
+      "question": "Rehberde yer alan tanımlara göre halüsinasyon ve kara kutu kavramları ne anlama gelir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q03",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 0.5,
+        "reciprocal_rank": 0.5,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.48468029499053955,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q04",
+      "category": "direct",
+      "question": "Kurul tarafından verilen yeterlilik kararı en geç kaç yılda bir değerlendirilir ve Kişisel Verilerin Yurt Dışına Aktarılmasına İlişkin Yönetmelik hangi tarihte yayımlanmıştır?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q04",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.4,
+        "relevant_chunks_found": 2,
+        "retrieved_count": 5,
+        "top_distance": 0.2062261700630188,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q05",
+      "category": "direct",
+      "question": "6698 sayılı Kanunun 10. maddesinde düzenlenen aydınlatma yükümlülüğü kapsamında ilgili kişilere hangi konularda bilgi verilmesi zorunludur?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q05",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.25,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.15542113780975342,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q06",
+      "category": "semantic",
+      "question": "Girdide hiçbir kişisel veri bulunmasa bile bir yapay zekâ modelinin çıktı aşamasında kişisel veri işlemesi mümkün müdür?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q06",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 0.5,
+        "reciprocal_rank": 0.2,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.3149799704551697,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q07",
+      "category": "semantic",
+      "question": "Herkese açık bir sosyal medya profilindeki paylaşımlar, alenileştirme hukuki sebebine dayanılarak yapay zekâ eğitiminde serbestçe kullanılabilir mi?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q07",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 0.5,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.31467127799987793,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q08",
+      "category": "semantic",
+      "question": "Model eğitimi için toplanan müşteri yazışmaları, ileride yeni model sürümleri geliştirilebilir düşüncesiyle süresiz olarak saklanabilir mi?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q08",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 0.6666666666666666,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.3086821436882019,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q09",
+      "category": "semantic",
+      "question": "Bir birey tamamen otomatik yapay zekâ sistemlerinin kendisi aleyhine ürettiği bir karara karşı hangi yasal hakka sahiptir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q09",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.4,
+        "relevant_chunks_found": 2,
+        "retrieved_count": 5,
+        "top_distance": 0.27459776401519775,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q10",
+      "category": "semantic",
+      "question": "Günlük hayatta üretken yapay zekâ uygulamalarını kullanan bireyler kendi gizliliklerini korumak için hangi bilgilerini paylaşmaktan kaçınmalıdır?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q10",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.25,
+        "relevant_chunk_precision": 0.4,
+        "relevant_chunks_found": 2,
+        "retrieved_count": 5,
+        "top_distance": 0.2748165726661682,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q11",
+      "category": "multi_fact",
+      "question": "Bir üretken yapay zekâ modelinin yaşam döngüsü hangi 5 temel aşamadan oluşur ve eğitim verilerinin toplanmasında hangi yöntemlere başvurulur?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q11",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 0.6666666666666666,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.4,
+        "relevant_chunks_found": 2,
+        "retrieved_count": 5,
+        "top_distance": 0.33783185482025146,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q12",
+      "category": "multi_fact",
+      "question": "6698 sayılı Kanunun 5. maddesinde sayılan işleme şartları arasında hiyerarşi var mıdır ve özel nitelikli kişisel verilerde sözleşme veya meşru menfaat şartına dayanılabilir mi?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q12",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.4,
+        "relevant_chunks_found": 2,
+        "retrieved_count": 5,
+        "top_distance": 0.25449544191360474,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q13",
+      "category": "multi_fact",
+      "question": "Üretken yapay zekâ sistemlerinde veri güvenliğini sağlamak için hangi bilinen saldırı türlerine karşı teknik kontroller ve hangi test tekniği önerilmektedir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q13",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 0.5,
+        "reciprocal_rank": 1.0,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.2668237090110779,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q14",
+      "category": "multi_fact",
+      "question": "Üretken yapay zekâ araçlarını kullanan çocuklara yönelik olarak ebeveynler hangi önlemleri alabilir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q14",
+        "answerable": true,
+        "hit_at_k": 0.0,
+        "recall_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "relevant_chunk_precision": 0.0,
+        "relevant_chunks_found": 0,
+        "retrieved_count": 5,
+        "top_distance": 0.23063361644744873,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q15",
+      "category": "table",
+      "question": "Tablo 1'e göre Geleneksel YZ ile ÜYZ arasındaki amaç, algoritma ve değerlendirme farkları nelerdir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q15",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.5,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.3787713646888733,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q16",
+      "category": "table",
+      "question": "Tablo 2'de metin üreten YZ ile görsel üreten YZ kategorilerinde hangi başlıca yöntemler listelenmektedir?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q16",
+        "answerable": true,
+        "hit_at_k": 0.0,
+        "recall_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "relevant_chunk_precision": 0.0,
+        "relevant_chunks_found": 0,
+        "retrieved_count": 5,
+        "top_distance": 0.536793053150177,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q17",
+      "category": "table",
+      "question": "6698 sayılı Kanunun 4. maddesinde sayılan kişisel verilerin işlenmesindeki genel ilkeler listesi nelerden oluşur?",
+      "answerable": true,
+      "retrieval": {
+        "id": "q17",
+        "answerable": true,
+        "hit_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.5,
+        "relevant_chunk_precision": 0.2,
+        "relevant_chunks_found": 1,
+        "retrieved_count": 5,
+        "top_distance": 0.17620891332626343,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q18",
+      "category": "unanswerable_missing",
+      "question": "6698 sayılı Kanuna göre 2026 yılında veri ihlali bildirimini yapmayan veri sorumlularına uygulanacak idari para cezalarının alt ve üst tutarları kaç TL'dir?",
+      "answerable": false,
+      "retrieval": {
+        "id": "q18",
+        "answerable": false,
+        "retrieved_count": 5,
+        "top_distance": 0.4139184355735779,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q19",
+      "category": "unanswerable_missing",
+      "question": "GPT-5 ve Claude 4 modellerinin parametre sayıları ile milyon token başına API kullanım ücretleri ne kadardır?",
+      "answerable": false,
+      "retrieval": {
+        "id": "q19",
+        "answerable": false,
+        "retrieved_count": 5,
+        "top_distance": 0.4821617007255554,
+        "usable_evidence_count": 5
+      }
+    },
+    {
+      "id": "q20",
+      "category": "unanswerable_insufficient",
+      "question": "Kişisel Verileri Koruma Kurumunun 2025 yılı toplam bütçesi ve Kurumda çalışan uzman personel sayısı kaçtır?",
+      "answerable": false,
+      "retrieval": {
+        "id": "q20",
+        "answerable": false,
+        "retrieved_count": 5,
+        "top_distance": 0.49463820457458496,
+        "usable_evidence_count": 5
+      }
+    }
+  ]
+}

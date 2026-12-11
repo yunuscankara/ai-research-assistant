@@ -5,9 +5,15 @@ from pathlib import Path
 from app.chunker import split_pages_into_chunks
 from app.config import DEFAULT_CONFIG
 from app.embedding import generate_embeddings, load_embedding_model
+from app.hybrid_search import (
+    build_where_filter,
+    filter_hybrid_evidence,
+    hybrid_search_chunks,
+)
 from app.llm import MODEL_NAME as LLM_MODEL_NAME
 from app.llm import generate_answer
 from app.pdf_reader import compute_file_hash, extract_pages_from_pdf
+from app.reranker import hybrid_rerank_search_chunks
 from app.vector_store import (
     DEFAULT_DB_PATH,
     add_chunks_to_store,
@@ -150,11 +156,27 @@ def run_rag_query(
     max_distance: float | None = None,
     apply_threshold: bool = True,
     answer_fn=generate_answer,
+    retrieval_mode: str = DEFAULT_CONFIG.retrieval_mode,
+    document_ids: str | list[str] | tuple[str, ...] | set[str] | None = None,
+    where: dict | None = None,
+    hybrid_candidate_k: int = DEFAULT_CONFIG.hybrid_candidate_k,
+    rrf_k: int = DEFAULT_CONFIG.rrf_k,
+    bm25_index=None,
+    reranker_model=None,
+    rerank_candidate_k: int = DEFAULT_CONFIG.rerank_candidate_k,
+    rerank_batch_size: int = DEFAULT_CONFIG.rerank_batch_size,
 ) -> dict:
-    """Retrieve distance-filtered evidence and generate an answer only if evidence exists."""
+    """Retrieve distance-filtered evidence (dense, hybrid, or hybrid-rerank) and answer if supported."""
     cleaned_query = query.strip()
     if not cleaned_query:
         raise ValueError("Please enter a non-empty question.")
+
+    mode = retrieval_mode.strip().lower()
+    if mode not in {"dense", "hybrid", "hybrid-rerank"}:
+        raise ValueError(
+            f"Unsupported retrieval_mode '{retrieval_mode}'. "
+            "Expected 'dense', 'hybrid', or 'hybrid-rerank'."
+        )
 
     threshold = None
     if apply_threshold:
@@ -164,18 +186,71 @@ def run_rag_query(
             else max_distance
         )
 
-    query_embedding = generate_embeddings([cleaned_query], model)[0]
-    raw_results = search_similar_chunks(
-        query_embedding,
-        collection,
-        n_results=n_results,
-        max_distance=None,
+    resolved_where, is_empty_selection = build_where_filter(
+        document_ids=document_ids, where=where
     )
+    if is_empty_selection:
+        return {
+            "answered": False,
+            "answer": INSUFFICIENT_EVIDENCE_MESSAGE,
+            "evidence": [],
+            "cited_sources": [],
+            "context": "",
+            "threshold_used": threshold,
+            "raw_top_distance": None,
+            "retrieval_mode": mode,
+        }
 
-    raw_distances = (raw_results.get("distances") or [[]])[0]
-    raw_top_distance = min(raw_distances) if raw_distances else None
+    query_embedding = generate_embeddings([cleaned_query], model)[0]
 
-    evidence = filter_results_by_distance(raw_results, max_distance=threshold)
+    if mode == "dense":
+        raw_results = search_similar_chunks(
+            query_embedding,
+            collection,
+            n_results=n_results,
+            max_distance=None,
+            where=resolved_where,
+        )
+        raw_distances = (raw_results.get("distances") or [[]])[0]
+        raw_top_distance = min(raw_distances) if raw_distances else None
+        evidence = filter_results_by_distance(raw_results, max_distance=threshold)
+    elif mode == "hybrid":
+        hybrid_result = hybrid_search_chunks(
+            query=cleaned_query,
+            query_embedding=query_embedding,
+            collection=collection,
+            n_results=n_results,
+            candidate_k=hybrid_candidate_k,
+            rrf_k=rrf_k,
+            bm25_index=bm25_index,
+            where=resolved_where,
+        )
+        raw_top_distance = hybrid_result["raw_top_distance"]
+        evidence = filter_hybrid_evidence(
+            hybrid_result["evidence"],
+            raw_top_distance=raw_top_distance,
+            max_distance=threshold,
+        )
+    else:
+        rerank_result = hybrid_rerank_search_chunks(
+            query=cleaned_query,
+            query_embedding=query_embedding,
+            collection=collection,
+            reranker_model=reranker_model,
+            n_results=n_results,
+            hybrid_candidate_k=hybrid_candidate_k,
+            rerank_candidate_k=rerank_candidate_k,
+            rrf_k=rrf_k,
+            batch_size=rerank_batch_size,
+            bm25_index=bm25_index,
+            where=resolved_where,
+        )
+        raw_top_distance = rerank_result["raw_top_distance"]
+        evidence = filter_hybrid_evidence(
+            rerank_result["evidence"],
+            raw_top_distance=raw_top_distance,
+            max_distance=threshold,
+        )
 
     if not evidence:
         return {
@@ -186,6 +261,7 @@ def run_rag_query(
             "context": "",
             "threshold_used": threshold,
             "raw_top_distance": raw_top_distance,
+            "retrieval_mode": mode,
         }
 
     context = build_context_blocks(evidence)
@@ -200,6 +276,7 @@ def run_rag_query(
         "context": context,
         "threshold_used": threshold,
         "raw_top_distance": raw_top_distance,
+        "retrieval_mode": mode,
     }
 
 
@@ -242,6 +319,31 @@ def _parse_args():
         type=float,
         default=None,
         help="Maximum cosine distance threshold (overrides RAG_MAX_DISTANCE).",
+    )
+    parser.add_argument(
+        "--retrieval-mode",
+        choices=["dense", "hybrid", "hybrid-rerank"],
+        default=DEFAULT_CONFIG.retrieval_mode,
+        help=(
+            "Retrieval mode to use: 'dense', 'hybrid', or 'hybrid-rerank' "
+            f"(default: {DEFAULT_CONFIG.retrieval_mode})."
+        ),
+    )
+    parser.add_argument(
+        "--rerank-candidates",
+        type=int,
+        default=DEFAULT_CONFIG.rerank_candidate_k,
+        help=(
+            "Number of RRF candidates forwarded to Cross-Encoder reranking in "
+            f"'hybrid-rerank' mode (default: {DEFAULT_CONFIG.rerank_candidate_k})."
+        ),
+    )
+    parser.add_argument(
+        "--doc-id",
+        action="append",
+        dest="doc_ids",
+        default=None,
+        help="Optional document ID filter (can be passed multiple times).",
     )
     return parser.parse_args()
 
@@ -300,6 +402,9 @@ def main():
             model=model,
             n_results=args.n_results,
             max_distance=args.max_distance,
+            retrieval_mode=args.retrieval_mode,
+            document_ids=args.doc_ids,
+            rerank_candidate_k=args.rerank_candidates,
         )
 
         print("\n" + "=" * 50)
@@ -316,9 +421,15 @@ def main():
                 metadata = item.get("metadata") or {}
                 source = metadata.get("source", "Unknown")
                 page_number = metadata.get("page_number", "Unknown")
-                distance = item["distance"]
+                distance = item.get("distance")
+                dist_str = f"{distance:.4f}" if distance is not None else "N/A"
+                extra = ""
+                if item.get("rrf_score") is not None:
+                    extra += f" | RRF: {item['rrf_score']:.4f}"
+                if item.get("rerank_score") is not None:
+                    extra += f" | Rerank: {item['rerank_score']:.4f}"
                 print(
-                    f"\n--- Evidence {index} | Source: {source} | Page: {page_number} | Distance: {distance:.4f} ---"
+                    f"\n--- Evidence {index} | Source: {source} | Page: {page_number} | Distance: {dist_str}{extra} ---"
                 )
                 print(item["text"])
 
