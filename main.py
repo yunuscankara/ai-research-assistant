@@ -1,8 +1,7 @@
 import argparse
 import re
-from pathlib import Path
+import sys
 
-from app.chunker import split_pages_into_chunks
 from app.config import DEFAULT_CONFIG
 from app.embedding import generate_embeddings, load_embedding_model
 from app.hybrid_search import (
@@ -10,17 +9,16 @@ from app.hybrid_search import (
     filter_hybrid_evidence,
     hybrid_search_chunks,
 )
+from app.ingestion import ingest_pdf, ingest_pdfs
 from app.llm import MODEL_NAME as LLM_MODEL_NAME
 from app.llm import generate_answer
-from app.pdf_reader import compute_file_hash, extract_pages_from_pdf
 from app.reranker import hybrid_rerank_search_chunks
 from app.vector_store import (
     DEFAULT_DB_PATH,
-    add_chunks_to_store,
     create_vector_store,
     filter_results_by_distance,
     get_configured_max_distance,
-    is_document_indexed,
+    list_indexed_documents,
     search_similar_chunks,
 )
 
@@ -89,63 +87,19 @@ def index_document(
     model,
     chunk_size: int = DEFAULT_CONFIG.chunk_size,
     overlap: int = DEFAULT_CONFIG.chunk_overlap,
+    max_file_size_mb: float | None = DEFAULT_CONFIG.max_pdf_size_mb,
+    max_pages: int | None = DEFAULT_CONFIG.max_pdf_pages,
 ) -> dict:
     """Index a PDF into ChromaDB only if its content hash is not already present."""
-    path_obj = Path(pdf_path)
-    source_name = path_obj.name
-    source_path = str(path_obj)
-    doc_hash = compute_file_hash(pdf_path)
-
-    if is_document_indexed(
-        collection,
-        doc_hash=doc_hash,
-        source=source_name,
-        source_path=source_path,
-    ):
-        return {
-            "status": "skipped",
-            "source": source_name,
-            "doc_hash": doc_hash,
-            "chunks_indexed": 0,
-            "pages_count": 0,
-        }
-
-    pages = extract_pages_from_pdf(pdf_path)
-    chunks = split_pages_into_chunks(
-        pages,
+    return ingest_pdf(
+        pdf_path=pdf_path,
+        collection=collection,
+        model=model,
         chunk_size=chunk_size,
         overlap=overlap,
-        source=source_name,
+        max_file_size_mb=max_file_size_mb,
+        max_pages=max_pages,
     )
-
-    if not chunks:
-        return {
-            "status": "empty",
-            "source": source_name,
-            "doc_hash": doc_hash,
-            "chunks_indexed": 0,
-            "pages_count": len(pages),
-        }
-
-    chunk_texts = [chunk["text"] for chunk in chunks]
-    embeddings = generate_embeddings(chunk_texts, model)
-
-    stored = add_chunks_to_store(
-        chunks,
-        embeddings,
-        collection,
-        source=source_name,
-        doc_hash=doc_hash,
-        source_path=source_path,
-    )
-
-    return {
-        "status": "indexed" if stored else "skipped",
-        "source": source_name,
-        "doc_hash": doc_hash,
-        "chunks_indexed": len(chunks) if stored else 0,
-        "pages_count": len(pages),
-    }
 
 
 def run_rag_query(
@@ -155,7 +109,7 @@ def run_rag_query(
     n_results: int = DEFAULT_CONFIG.top_k,
     max_distance: float | None = None,
     apply_threshold: bool = True,
-    answer_fn=generate_answer,
+    answer_fn=None,
     retrieval_mode: str = DEFAULT_CONFIG.retrieval_mode,
     document_ids: str | list[str] | tuple[str, ...] | set[str] | None = None,
     where: dict | None = None,
@@ -264,8 +218,9 @@ def run_rag_query(
             "retrieval_mode": mode,
         }
 
+    active_answer_fn = generate_answer if answer_fn is None else answer_fn
     context = build_context_blocks(evidence)
-    answer = answer_fn(question=cleaned_query, context=context)
+    answer = active_answer_fn(question=cleaned_query, context=context)
     cited_sources = extract_traceable_citations(answer, evidence)
 
     return {
@@ -280,20 +235,44 @@ def run_rag_query(
     }
 
 
-def _parse_args():
+def _parse_args(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
         description="AI Research Assistant - Local RAG CLI"
+    )
+    parser.add_argument(
+        "--ingest",
+        nargs="+",
+        dest="ingest_paths",
+        default=None,
+        help="One or more PDF paths to validate and ingest into ChromaDB.",
+    )
+    parser.add_argument(
+        "--list-docs",
+        action="store_true",
+        help="List all indexed documents and their doc_ids in ChromaDB.",
     )
     parser.add_argument(
         "--pdf",
         action="append",
         dest="pdf_paths",
-        help="Path to a PDF file to index (can be passed multiple times). Defaults to data/sample.pdf.",
+        help="Legacy flag to ingest/index specific PDF path(s) before querying.",
     )
     parser.add_argument(
         "--skip-index",
         action="store_true",
-        help="Skip indexing and query the existing ChromaDB collection directly.",
+        help="Skip ingestion/indexing and query the existing ChromaDB collection directly.",
+    )
+    parser.add_argument(
+        "--max-size-mb",
+        type=float,
+        default=DEFAULT_CONFIG.max_pdf_size_mb,
+        help=f"Maximum allowed PDF size in MB (default: {DEFAULT_CONFIG.max_pdf_size_mb}).",
+    )
+    parser.add_argument(
+        "--max-pages",
+        type=int,
+        default=DEFAULT_CONFIG.max_pdf_pages,
+        help=f"Maximum allowed PDF page count (default: {DEFAULT_CONFIG.max_pdf_pages}).",
     )
     parser.add_argument(
         "-q",
@@ -345,43 +324,120 @@ def _parse_args():
         default=None,
         help="Optional document ID filter (can be passed multiple times).",
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def main():
-    args = _parse_args()
-    pdf_paths = args.pdf_paths or ["data/sample.pdf"]
+def _print_ingestion_report(batch_result: dict) -> None:
+    """Display per-file ingestion status, metadata, warnings, and errors."""
+    print("\n" + "=" * 50)
+    print("INGESTION SUMMARY")
+    print("=" * 50)
+    for res in batch_result["results"]:
+        status = res["status"].upper()
+        name = res["document_name"]
+        if res["status"] == "failed":
+            print(f"- [{status}] {name} | Error: {res['error']}")
+            continue
+
+        doc_id = res.get("doc_id") or "N/A"
+        if res["status"] == "duplicate":
+            print(
+                f"- [DUPLICATE] {name} | matches '{res.get('duplicate_of')}' "
+                f"(doc_id={doc_id}, chunks=0 added)"
+            )
+        elif res["status"] == "skipped":
+            print(
+                f"- [SKIPPED] {name} | unchanged (doc_id={doc_id})"
+            )
+        else:
+            print(
+                f"- [{status}] {name} | doc_id={doc_id} | "
+                f"pages={res['pages_count']}/{res['total_pages']} | "
+                f"chunks={res['chunks_indexed']}"
+            )
+        for warning in res.get("warnings") or []:
+            print(f"    Warning: {warning}")
+
+    counts = batch_result["counts"]
+    print(
+        f"Totals -> indexed={counts['indexed']}, updated={counts['updated']}, "
+        f"skipped={counts['skipped']}, duplicate={counts['duplicate']}, "
+        f"empty={counts['empty']}, failed={counts['failed']}"
+    )
+    print("=" * 50)
+
+
+def _print_indexed_documents(documents: list[dict]) -> None:
+    """Display all indexed documents stored in ChromaDB."""
+    print("\n" + "=" * 50)
+    print("INDEXED DOCUMENTS")
+    print("=" * 50)
+    if not documents:
+        print("No documents are currently indexed.")
+    else:
+        for doc in documents:
+            print(
+                f"- {doc['document_name']} | doc_id={doc['doc_id']} | "
+                f"pages={doc['page_count']} | chunks={doc['chunk_count']} | "
+                f"hash={doc['file_hash'][:12]}..."
+            )
+    print("=" * 50)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    ingest_targets: list[str] = []
+    if args.ingest_paths:
+        ingest_targets.extend(args.ingest_paths)
+    if args.pdf_paths:
+        ingest_targets.extend(args.pdf_paths)
 
     try:
-        print("Loading embedding model...")
-        model = load_embedding_model()
-
         print(f"Opening ChromaDB at '{args.db_path}'...")
         collection = create_vector_store(persist_directory=args.db_path)
 
-        if not args.skip_index:
-            for pdf_path in pdf_paths:
-                print(f"Checking PDF: {pdf_path}")
-                index_result = index_document(
-                    pdf_path=pdf_path,
-                    collection=collection,
-                    model=model,
-                    chunk_size=800,
-                    overlap=100,
-                )
-                if index_result["status"] == "skipped":
-                    print(
-                        f"- Skipped unchanged document: {index_result['source']}"
-                    )
-                elif index_result["status"] == "indexed":
-                    print(
-                        f"- Indexed {index_result['chunks_indexed']} chunks "
-                        f"from {index_result['pages_count']} pages ({index_result['source']})."
-                    )
-                else:
-                    print(f"- No chunks generated for: {index_result['source']}")
+        model = None
+        has_ingestion_failures = False
+
+        if ingest_targets and not args.skip_index:
+            print("Loading embedding model...")
+            model = load_embedding_model()
+            batch_result = ingest_pdfs(
+                pdf_paths=ingest_targets,
+                collection=collection,
+                model=model,
+                chunk_size=DEFAULT_CONFIG.chunk_size,
+                overlap=DEFAULT_CONFIG.chunk_overlap,
+                max_file_size_mb=args.max_size_mb,
+                max_pages=args.max_pages,
+            )
+            _print_ingestion_report(batch_result)
+            has_ingestion_failures = batch_result["has_failures"]
+
+        if args.list_docs:
+            _print_indexed_documents(list_indexed_documents(collection))
 
         print(f"Total chunks in collection: {collection.count()}")
+
+        # Pure ingestion or listing exits cleanly unless the user also asked a question.
+        if (args.ingest_paths or args.list_docs) and args.query is None:
+            return 1 if has_ingestion_failures else 0
+
+        if collection.count() == 0:
+            print(
+                f"No documents are indexed in '{args.db_path}'. "
+                "Ingest a PDF first with: python main.py --ingest <path/to/file.pdf>"
+            )
+            return 1
+
+        if args.doc_ids:
+            known_ids = {doc["doc_id"] for doc in list_indexed_documents(collection)}
+            missing_ids = [doc_id for doc_id in args.doc_ids if doc_id not in known_ids]
+            if missing_ids and len(missing_ids) == len(args.doc_ids):
+                print(
+                    f"No indexed document found matching doc_id(s): {', '.join(missing_ids)}"
+                )
+                return 1
 
         query = (
             args.query.strip()
@@ -391,7 +447,11 @@ def main():
 
         if not query:
             print("Please enter a question.")
-            return
+            return 1
+
+        if model is None:
+            print("Loading embedding model...")
+            model = load_embedding_model()
 
         print("\nQuestion:", query)
         print("Searching for relevant evidence...")
@@ -419,7 +479,8 @@ def main():
         else:
             for index, item in enumerate(rag_result["evidence"], start=1):
                 metadata = item.get("metadata") or {}
-                source = metadata.get("source", "Unknown")
+                source = metadata.get("document_name") or metadata.get("source", "Unknown")
+                doc_id = metadata.get("doc_id", "Unknown")
                 page_number = metadata.get("page_number", "Unknown")
                 distance = item.get("distance")
                 dist_str = f"{distance:.4f}" if distance is not None else "N/A"
@@ -429,7 +490,7 @@ def main():
                 if item.get("rerank_score") is not None:
                     extra += f" | Rerank: {item['rerank_score']:.4f}"
                 print(
-                    f"\n--- Evidence {index} | Source: {source} | Page: {page_number} | Distance: {dist_str}{extra} ---"
+                    f"\n--- Evidence {index} | Source: {source} (doc_id={doc_id}) | Page: {page_number} | Distance: {dist_str}{extra} ---"
                 )
                 print(item["text"])
 
@@ -453,10 +514,12 @@ def main():
                 )
 
         print("=" * 50)
+        return 1 if has_ingestion_failures else 0
 
     except (FileNotFoundError, ValueError, RuntimeError) as error:
         print(f"\nError: {error}")
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

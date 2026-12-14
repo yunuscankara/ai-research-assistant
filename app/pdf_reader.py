@@ -7,7 +7,68 @@ import pymupdf
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from app.config import DEFAULT_CONFIG
+
 logger = logging.getLogger(__name__)
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _sanitize_extracted_text(text: str) -> str:
+    """Strip unsafe NUL/control bytes from PDF text while preserving tabs, newlines, and Unicode."""
+    return _CONTROL_CHAR_RE.sub("", text)
+
+
+def validate_pdf_file(
+    file_path: str,
+    max_file_size_mb: float | None = DEFAULT_CONFIG.max_pdf_size_mb,
+    max_pages: int | None = DEFAULT_CONFIG.max_pdf_pages,
+) -> tuple[Path, int]:
+    """Validate path, extension, non-zero file size, size limit, and PDF magic header.
+
+    Returns (Path object, size_in_bytes). Never exposes full host user paths in errors.
+    """
+    if not isinstance(file_path, str) or not file_path.strip():
+        raise ValueError("Invalid PDF path: path cannot be empty.")
+    if max_file_size_mb is not None and max_file_size_mb <= 0:
+        raise ValueError("max_file_size_mb must be greater than 0.")
+    if max_pages is not None and max_pages <= 0:
+        raise ValueError("max_pages must be greater than 0.")
+
+    pdf_path = Path(file_path.strip())
+    display_name = pdf_path.name or file_path.strip()
+
+    if not pdf_path.exists():
+        raise FileNotFoundError(f"PDF file not found: '{display_name}'.")
+
+    if not pdf_path.is_file():
+        raise ValueError(f"Path is not a file: '{display_name}'.")
+
+    if pdf_path.suffix.lower() != ".pdf":
+        raise ValueError(
+            f"Unsupported file type for '{display_name}': only '.pdf' files are accepted."
+        )
+
+    size_bytes = pdf_path.stat().st_size
+    if size_bytes == 0:
+        raise ValueError(f"PDF file '{display_name}' is empty (0 bytes).")
+
+    if max_file_size_mb is not None:
+        max_bytes = int(max_file_size_mb * 1024 * 1024)
+        if size_bytes > max_bytes:
+            raise ValueError(
+                f"PDF file '{display_name}' ({size_bytes / (1024 * 1024):.2f} MB) "
+                f"exceeds configured limit of {max_file_size_mb:.1f} MB."
+            )
+
+    with pdf_path.open("rb") as handle:
+        header = handle.read(1024)
+    if b"%PDF-" not in header:
+        raise ValueError(
+            f"Invalid or corrupted PDF file '{display_name}': missing %PDF- header."
+        )
+
+    return pdf_path, size_bytes
 
 
 def compute_file_hash(file_path: str) -> str:
@@ -16,8 +77,10 @@ def compute_file_hash(file_path: str) -> str:
 
     if not pdf_path.exists():
         raise FileNotFoundError(
-            f"PDF file not found: {pdf_path.resolve()}"
+            f"PDF file not found: '{pdf_path.name or file_path}'."
         )
+    if not pdf_path.is_file():
+        raise ValueError(f"Path is not a file: '{pdf_path.name or file_path}'.")
 
     hasher = hashlib.sha256()
     with pdf_path.open("rb") as handle:
@@ -271,11 +334,16 @@ def _extract_page_with_pymupdf(page) -> tuple[str, int]:
         text_entries.append((bbox[1], block_text))
 
     combined = sorted(text_entries + table_entries, key=lambda item: item[0])
-    page_text = "\n\n".join(item[1] for item in combined if item[1]).strip()
+    page_text = _sanitize_extracted_text(
+        "\n\n".join(item[1] for item in combined if item[1]).strip()
+    )
     return page_text, len(table_entries)
 
 
-def _extract_with_pypdf(pdf_path: Path) -> dict:
+def _extract_with_pypdf(
+    pdf_path: Path,
+    max_pages: int | None = DEFAULT_CONFIG.max_pdf_pages,
+) -> dict:
     """Fallback PDF extraction using pypdf when PyMuPDF fails or cannot read pages."""
     try:
         reader = PdfReader(str(pdf_path))
@@ -289,13 +357,22 @@ def _extract_with_pypdf(pdf_path: Path) -> dict:
             f"PDF file '{pdf_path.name}' is encrypted and cannot be read."
         )
 
+    total_pages = len(reader.pages)
+    if total_pages == 0:
+        raise ValueError(f"PDF file '{pdf_path.name}' has 0 pages.")
+    if max_pages is not None and total_pages > max_pages:
+        raise ValueError(
+            f"PDF file '{pdf_path.name}' has {total_pages} pages, "
+            f"exceeding the configured limit of {max_pages} pages."
+        )
+
     extracted_pages: list[dict] = []
     empty_pages: list[int] = []
     failed_pages: list[dict] = []
 
     for page_number, page in enumerate(reader.pages, start=1):
         try:
-            page_text = (page.extract_text() or "").strip()
+            page_text = _sanitize_extracted_text((page.extract_text() or "").strip())
         except Exception as error:
             failed_pages.append({"page_number": page_number, "error": str(error)})
             continue
@@ -316,8 +393,8 @@ def _extract_with_pypdf(pdf_path: Path) -> dict:
 
     return {
         "source": pdf_path.name,
-        "source_path": str(pdf_path),
-        "total_pages": len(reader.pages),
+        "source_path": pdf_path.name,
+        "total_pages": total_pages,
         "pages": extracted_pages,
         "empty_pages": empty_pages,
         "failed_pages": failed_pages,
@@ -325,20 +402,20 @@ def _extract_with_pypdf(pdf_path: Path) -> dict:
     }
 
 
-def extract_document_with_report(file_path: str) -> dict:
-    """Extract PDF text and tables with PyMuPDF and fall back safely to pypdf.
+def extract_document_with_report(
+    file_path: str,
+    max_file_size_mb: float | None = DEFAULT_CONFIG.max_pdf_size_mb,
+    max_pages: int | None = DEFAULT_CONFIG.max_pdf_pages,
+) -> dict:
+    """Validate and extract PDF text/tables with PyMuPDF and fall back safely to pypdf.
 
     Returns extracted page records along with empty/failed page diagnostics.
     """
-    pdf_path = Path(file_path)
-
-    if not pdf_path.exists():
-        raise FileNotFoundError(
-            f"PDF file not found: {pdf_path.resolve()}"
-        )
-
-    if not pdf_path.is_file():
-        raise ValueError(f"Path is not a file: {pdf_path.resolve()}")
+    pdf_path, size_bytes = validate_pdf_file(
+        file_path,
+        max_file_size_mb=max_file_size_mb,
+        max_pages=max_pages,
+    )
 
     extracted_pages: list[dict] = []
     empty_pages: list[int] = []
@@ -354,7 +431,8 @@ def extract_document_with_report(file_path: str) -> dict:
             pdf_path.name,
             pymupdf_error,
         )
-        report = _extract_with_pypdf(pdf_path)
+        report = _extract_with_pypdf(pdf_path, max_pages=max_pages)
+        report["file_size_bytes"] = size_bytes
         if not report["pages"]:
             raise ValueError(
                 "No extractable text found in the PDF. "
@@ -369,6 +447,14 @@ def extract_document_with_report(file_path: str) -> dict:
             )
 
         total_pages = len(doc)
+        if total_pages == 0:
+            raise ValueError(f"PDF file '{pdf_path.name}' has 0 pages.")
+        if max_pages is not None and total_pages > max_pages:
+            raise ValueError(
+                f"PDF file '{pdf_path.name}' has {total_pages} pages, "
+                f"exceeding the configured limit of {max_pages} pages."
+            )
+
         for page_number, page in enumerate(doc, start=1):
             try:
                 page_text, tables_count = _extract_page_with_pymupdf(page)
@@ -403,9 +489,9 @@ def extract_document_with_report(file_path: str) -> dict:
     # If PyMuPDF produced no text at all (e.g. page-level parsing edge cases), try pypdf fallback.
     if not extracted_pages:
         try:
-            fallback_report = _extract_with_pypdf(pdf_path)
+            fallback_report = _extract_with_pypdf(pdf_path, max_pages=max_pages)
             if fallback_report["pages"]:
-                used_fallback = True
+                fallback_report["file_size_bytes"] = size_bytes
                 return fallback_report
         except ValueError:
             pass
@@ -430,7 +516,8 @@ def extract_document_with_report(file_path: str) -> dict:
 
     return {
         "source": pdf_path.name,
-        "source_path": str(pdf_path),
+        "source_path": pdf_path.name,
+        "file_size_bytes": size_bytes,
         "total_pages": total_pages,
         "pages": extracted_pages,
         "empty_pages": empty_pages,
@@ -439,7 +526,15 @@ def extract_document_with_report(file_path: str) -> dict:
     }
 
 
-def extract_pages_from_pdf(file_path: str) -> list[dict]:
+def extract_pages_from_pdf(
+    file_path: str,
+    max_file_size_mb: float | None = DEFAULT_CONFIG.max_pdf_size_mb,
+    max_pages: int | None = DEFAULT_CONFIG.max_pdf_pages,
+) -> list[dict]:
     """Extract text and structured tables from a PDF while preserving page numbers."""
-    report = extract_document_with_report(file_path)
+    report = extract_document_with_report(
+        file_path,
+        max_file_size_mb=max_file_size_mb,
+        max_pages=max_pages,
+    )
     return report["pages"]

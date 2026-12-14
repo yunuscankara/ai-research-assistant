@@ -1,5 +1,6 @@
 import hashlib
 import os
+from pathlib import Path
 
 import chromadb
 
@@ -44,6 +45,79 @@ def build_document_id(source_identifier: str, doc_hash: str) -> str:
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
+def sanitize_source_path(source_path: str | None, fallback_name: str) -> str:
+    """Normalize source path without leaking host home directory paths."""
+    if not source_path:
+        return fallback_name
+    path_obj = Path(source_path)
+    if path_obj.is_absolute():
+        try:
+            return path_obj.relative_to(Path.cwd()).as_posix()
+        except ValueError:
+            return path_obj.name or fallback_name
+    return path_obj.as_posix()
+
+
+def find_document_by_hash(collection, doc_hash: str) -> dict | None:
+    """Return existing document metadata if identical content hash is already stored."""
+    if not doc_hash or collection.count() == 0:
+        return None
+    existing = collection.get(
+        where={"doc_hash": doc_hash},
+        limit=1,
+        include=["metadatas"],
+    )
+    metadatas = existing.get("metadatas") or []
+    if not metadatas:
+        return None
+    meta = metadatas[0] or {}
+    return {
+        "doc_id": meta.get("doc_id"),
+        "document_name": meta.get("document_name") or meta.get("source"),
+        "source_path": meta.get("source_path"),
+        "doc_hash": meta.get("file_hash") or meta.get("doc_hash") or doc_hash,
+    }
+
+
+def list_indexed_documents(collection) -> list[dict]:
+    """List unique indexed documents with chunk counts and page coverage."""
+    if collection.count() == 0:
+        return []
+    records = collection.get(include=["metadatas"])
+    docs_map: dict[str, dict] = {}
+    for meta in records.get("metadatas") or []:
+        if not meta:
+            continue
+        doc_id = meta.get("doc_id") or "unknown"
+        entry = docs_map.setdefault(
+            doc_id,
+            {
+                "doc_id": doc_id,
+                "document_name": meta.get("document_name") or meta.get("source") or "unknown.pdf",
+                "file_hash": meta.get("file_hash") or meta.get("doc_hash") or "",
+                "chunk_count": 0,
+                "pages": set(),
+            },
+        )
+        entry["chunk_count"] += 1
+        page_num = meta.get("page_number")
+        if isinstance(page_num, int):
+            entry["pages"].add(page_num)
+
+    result = [
+        {
+            "doc_id": entry["doc_id"],
+            "document_name": entry["document_name"],
+            "file_hash": entry["file_hash"],
+            "chunk_count": entry["chunk_count"],
+            "page_count": len(entry["pages"]),
+        }
+        for entry in docs_map.values()
+    ]
+    result.sort(key=lambda item: (item["document_name"], item["doc_id"]))
+    return result
+
+
 def _compute_chunks_hash(chunks: list[dict], source: str) -> str:
     """Fallback deterministic hash when callers do not pass a PDF file hash."""
     hasher = hashlib.sha256()
@@ -72,18 +146,15 @@ def is_document_indexed(
     return bool(existing.get("ids"))
 
 
-def add_chunks_to_store(
+def store_document_chunks(
     chunks: list[dict],
     embeddings,
     collection,
     source: str | None = None,
     doc_hash: str | None = None,
     source_path: str | None = None,
-) -> bool:
-    """Store document chunks incrementally without wiping unrelated documents.
-
-    Returns True if chunks were inserted/updated, or False if skipped as unchanged.
-    """
+) -> dict:
+    """Store or update document chunks incrementally without wiping unrelated documents."""
     if not chunks:
         raise ValueError("Cannot store empty chunks.")
 
@@ -93,16 +164,25 @@ def add_chunks_to_store(
         )
 
     doc_source = source or chunks[0].get("source") or "unknown.pdf"
-    resolved_source_path = str(source_path or doc_source)
+    resolved_source_path = sanitize_source_path(source_path, doc_source)
     resolved_hash = doc_hash or _compute_chunks_hash(chunks, resolved_source_path)
 
-    if is_document_indexed(
-        collection,
-        doc_hash=resolved_hash,
-        source=doc_source,
-        source_path=resolved_source_path if source_path is not None else None,
-    ):
-        return False
+    existing_by_hash = find_document_by_hash(collection, resolved_hash)
+    if existing_by_hash is not None:
+        if (
+            existing_by_hash.get("document_name") == doc_source
+            and (
+                source_path is None
+                or existing_by_hash.get("source_path") in (None, resolved_source_path)
+            )
+        ):
+            return {
+                "stored": False,
+                "status": "skipped",
+                "doc_id": existing_by_hash.get("doc_id"),
+                "doc_hash": resolved_hash,
+                "stale_removed": 0,
+            }
 
     # Remove only stale chunks belonging to this specific document (never the whole collection).
     existing_for_source = collection.get(
@@ -134,6 +214,8 @@ def add_chunks_to_store(
             {
                 "doc_id": doc_id,
                 "doc_hash": resolved_hash,
+                "file_hash": resolved_hash,
+                "document_name": doc_source,
                 "chunk_index": i,
                 "page_number": chunk["page_number"],
                 "source": chunk.get("source", doc_source),
@@ -143,7 +225,36 @@ def add_chunks_to_store(
         ],
     )
 
-    return True
+    return {
+        "stored": True,
+        "status": "updated" if stale_ids else "indexed",
+        "doc_id": doc_id,
+        "doc_hash": resolved_hash,
+        "stale_removed": len(stale_ids),
+    }
+
+
+def add_chunks_to_store(
+    chunks: list[dict],
+    embeddings,
+    collection,
+    source: str | None = None,
+    doc_hash: str | None = None,
+    source_path: str | None = None,
+) -> bool:
+    """Store document chunks incrementally without wiping unrelated documents.
+
+    Returns True if chunks were inserted/updated, or False if skipped as unchanged.
+    """
+    result = store_document_chunks(
+        chunks=chunks,
+        embeddings=embeddings,
+        collection=collection,
+        source=source,
+        doc_hash=doc_hash,
+        source_path=source_path,
+    )
+    return bool(result["stored"])
 
 
 def filter_results_by_distance(

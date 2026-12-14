@@ -6,7 +6,7 @@ A local Retrieval-Augmented Generation (RAG) assistant that enables users to ask
 
 **AI Research Assistant** is a RAG-based AI assistant built to answer natural-language questions from indexed PDF documents while showing exact source filenames and page numbers. Rather than relying on unconstrained LLM generation, the current system focuses on extraction quality, bounded Turkish-aware chunking, cosine similarity filtering, unanswerable-query handling, and automated RAG evaluation.
 
-> **Scope Notice:** This repository currently provides a local CLI workflow over local PDF paths (`data/sample.pdf` or `--pdf <path>`). **Dynamic PDF upload**, **user management / multi-user isolation**, and a **web interface** are **not yet implemented** and are tracked under [Planned Features / Roadmap](#planned-features--roadmap). All embedding, reranking, and LLM models run locally without paid external APIs.
+> **Scope Notice:** This repository provides a local CLI backend for dynamic PDF ingestion (`python main.py --ingest <file.pdf> ...`) and document-aware RAG querying (`--doc-id <DOC_ID>` or across all indexed documents). **Authentication**, **multi-user isolation**, **browser-based PDF upload**, and a **web chat interface** are **not yet implemented** and are tracked under [Planned Features / Roadmap](#planned-features--roadmap). All embedding, reranking, and LLM models run locally without paid external APIs.
 
 ### Demo Document
 
@@ -20,11 +20,11 @@ The current demonstration and benchmark suite use the official publication of th
 
 ### Current Features
 
-- **PDF text extraction:** PyMuPDF (`pymupdf`) extraction of ordered text blocks and structured tables, with automatic `pypdf` fallback and blank/failed page reporting.
-- **Text chunking:** Bounded Turkish-aware splitting that respects word boundaries, sentence endings, and ordinals (`1.`, `53.`).
-- **Table-aware chunking:** Preserves Markdown `[TABLO]` structure and repeats table headers when oversized tables span multiple chunks.
-- **Hugging Face embeddings:** L2-normalized 384-dimensional embeddings via `sentence-transformers` (`paraphrase-multilingual-MiniLM-L12-v2`).
-- **ChromaDB vector search (Dense Search):** Persistent local vector storage with cosine similarity search and configurable distance thresholding (`RAG_MAX_DISTANCE`).
+- **Dynamic PDF ingestion (`app/ingestion.py`):** Ingest arbitrary user-provided PDFs via CLI (`--ingest file1.pdf file2.pdf`), isolating per-file errors, detecting byte-for-byte duplicates via SHA-256 (`duplicate`), skipping unchanged files (`skipped`), and updating only changed files (`updated`).
+- **PDF validation & extraction (`app/pdf_reader.py`):** Enforces non-empty `.pdf` files, `%PDF-` header checks, encrypted/corrupted checks, and configurable file size/page limits (`RAG_MAX_PDF_SIZE_MB=50`, `RAG_MAX_PDF_PAGES=500`), using PyMuPDF with `pypdf` fallback and explicit empty/failed page warnings.
+- **Text & table-aware chunking (`app/chunker.py`):** Bounded Turkish-aware splitting preserving word boundaries, ordinals, Markdown `[TABLO]` structure, and headers across chunks.
+- **Batched Hugging Face embeddings (`app/embedding.py`):** L2-normalized 384-dimensional embeddings via `sentence-transformers` (`paraphrase-multilingual-MiniLM-L12-v2`) with bounded batching (`RAG_EMBEDDING_BATCH_SIZE=32`).
+- **ChromaDB document-aware storage (`app/vector_store.py`):** Persistent local vector store with stable `doc_id`s, document-specific chunk IDs (`<doc_id>_chunk_<i>`), and `--list-docs` / `--doc-id` filtering.
 - **Hybrid Search (BM25 + Dense + RRF):** Pure-Python Turkish-aware Okapi BM25 lexical search combined with ChromaDB Dense Search (top-20 each) via Reciprocal Rank Fusion (`k=60`) while preserving `doc_id` isolation.
 - **Cross-Encoder Reranking:** Local multilingual reranking using `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` over the top-15 RRF candidate pool to produce top-5 evidence without external paid APIs.
 - **Configurable CLI Retrieval Modes:** Supports `--retrieval-mode dense` (default), `--retrieval-mode hybrid`, and `--retrieval-mode hybrid-rerank`, plus `--doc-id` filtering.
@@ -55,10 +55,11 @@ ai-research-assistant/
 ├── app/
 │   ├── __init__.py
 │   ├── config.py          # Centralized environment-backed configuration
-│   ├── pdf_reader.py      # PyMuPDF text & Markdown table extraction + pypdf fallback
+│   ├── pdf_reader.py      # PDF validation, PyMuPDF text/table extraction + pypdf fallback
 │   ├── chunker.py         # Bounded word/sentence/table-aware Turkish chunking
-│   ├── embedding.py       # SentenceTransformer loader & L2-normalized embeddings
-│   ├── vector_store.py    # Persistent multi-doc ChromaDB + cosine distance filtering
+│   ├── embedding.py       # SentenceTransformer loader & batched L2 embeddings
+│   ├── vector_store.py    # Persistent multi-doc ChromaDB, hash lookup & filtering
+│   ├── ingestion.py       # Dynamic PDF ingestion workflow & batch error isolation
 │   ├── hybrid_search.py   # Pure-Python Turkish BM25 + RRF fusion + doc_id filtering
 │   ├── reranker.py        # Local Cross-Encoder reranking (mmarco-mMiniLMv2-L12-H384-v1)
 │   ├── llm.py             # Document-independent Ollama prompt, health check & inference
@@ -73,6 +74,7 @@ ai-research-assistant/
 │   ├── test_chunker.py
 │   ├── test_pdf_reader.py
 │   ├── test_vector_store.py
+│   ├── test_ingestion.py
 │   ├── test_rag_pipeline.py
 │   ├── test_hybrid_search.py
 │   ├── test_reranker.py
@@ -85,41 +87,89 @@ ai-research-assistant/
 └── README.md
 ```
 
-## PDF Processing
+## Dynamic PDF Ingestion & Validation
 
-Document ingestion in `app/pdf_reader.py` prioritizes **PyMuPDF** (`extract_document_with_report` / `extract_pages_from_pdf`):
-- Detects bordered tables using `page.find_tables()`, resolves vertically merged cell bounding boxes (`(birleşik hücre)`), merges split-border micro-rows, and formats tables as Markdown under a `[TABLO]` header.
-- Filters raw text blocks overlapping table bounding boxes so table content is not duplicated as unstructured text, preserving natural vertical reading order.
-- Preserves `page_number` (1-indexed), `source`, `tables_count`, and extraction method metadata.
-- Reports `empty_pages` (e.g., blank page `[63]` in the KVKK guide) and `failed_pages`; raises explicit errors on missing, encrypted, corrupted, or image-only (OCR-needed) PDFs.
-- Falls back automatically to `pypdf` (`_extract_with_pypdf`) if PyMuPDF fails to open or extract a document.
+`app/ingestion.py` implements the backend ingestion pipeline:
 
-## RAG Pipeline & Indexing
+```text
+PDF Input -> File Validation -> SHA-256 Hash -> Duplicate/Update Check
+          -> Text & Table Extraction -> Chunking -> Batched Embeddings
+          -> ChromaDB Persistence -> Structured Per-File Report
+```
 
-1. **Configuration (`app/config.py`):** Centralizes defaults (`EMBEDDING_MODEL_NAME`, `RERANKER_MODEL_NAME`, `OLLAMA_URL`, `OLLAMA_MODEL`, `CHROMA_DB_PATH`, `RAG_CHUNK_SIZE=800`, `RAG_CHUNK_OVERLAP=100`, `RAG_TOP_K=5`, `RAG_MAX_DISTANCE=0.50`, `RAG_RETRIEVAL_MODE=dense`, `RAG_HYBRID_CANDIDATE_K=20`, `RAG_RRF_K=60`, `RAG_RERANK_CANDIDATE_K=15`, `RAG_RERANK_BATCH_SIZE=8`).
-2. **Isolated Indexing (`index_document` in `main.py`):** Computes a SHA-256 hash (`compute_file_hash`). If `(source, doc_hash)` is already stored in ChromaDB, indexing and embedding are skipped. Updated files replace only their own stale chunks.
-3. **Embedding (`app/embedding.py`):** Uses `paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions, L2-normalized), preferring local HuggingFace cache when offline.
-4. **Retrieval Modes & Thresholding (`app/vector_store.py`, `app/hybrid_search.py`, `app/reranker.py`):**
+### Supported PDF Validation & Error Handling
+
+Before extraction and embedding, `validate_pdf_file` and `extract_document_with_report` (`app/pdf_reader.py`) check:
+- **Path & File Type:** Rejects empty paths, missing files, directories, and non-`.pdf` extensions.
+- **File Integrity:** Rejects 0-byte empty files, files lacking a `%PDF-` header, and malformed binaries (falling back to `pypdf` if PyMuPDF fails to open a valid PDF).
+- **Encrypted / Scanned PDFs:** Explicitly rejects password-protected PDFs and PDFs containing zero extractable text (noting OCR is required).
+- **Resource Limits (Configurable):** Enforces `RAG_MAX_PDF_SIZE_MB` (default `50` MB, `--max-size-mb`) and `RAG_MAX_PDF_PAGES` (default `500` pages, `--max-pages`) to keep ingestion safe on 8 GB RAM systems.
+- **Partial Extraction Diagnostics:** Blank or failed individual pages never fail silently; readable pages are ingested while warnings list skipped/failed page numbers.
+- **Batch Resilience & Exit Codes:** Multi-file `--ingest` isolates errors per file—continuing remaining valid PDFs—and exits with status code `1` if any file fails.
+- **Prompt Injection Defense:** Control bytes (`\x00`–`\x1f`) are stripped during extraction, and the LLM system prompt instructs the model to treat all retrieved PDF text strictly as untrusted reference data.
+
+### Storage Configuration & Document Metadata
+
+Every indexed chunk persists in ChromaDB (`CHROMA_DB_PATH`, default `./chroma_db`; `CHROMA_COLLECTION_NAME`, default `research_documents`) using ID `<doc_id>_chunk_<chunk_index>` and metadata fields:
+- `doc_id`, `document_name` (`source`), `file_hash` (`doc_hash`), `page_number`, `chunk_index`, and sanitized `source_path`.
+- **Duplicate & Update Rules:** Re-ingesting an unchanged file skips embedding (`skipped`); ingesting an identical file copy at another path is caught by SHA-256 hash (`duplicate`); modifying a file replaces only its own stale chunks (`updated`) while leaving all other indexed documents intact.
+
+## RAG Pipeline & CLI Usage
+
+1. **Configuration (`app/config.py`):** Centralizes defaults (`EMBEDDING_MODEL_NAME`, `RERANKER_MODEL_NAME`, `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_TEMPERATURE=0.1`, `CHROMA_DB_PATH`, `RAG_CHUNK_SIZE=800`, `RAG_CHUNK_OVERLAP=100`, `RAG_EMBEDDING_BATCH_SIZE=32`, `RAG_MAX_PDF_SIZE_MB=50`, `RAG_MAX_PDF_PAGES=500`, `RAG_TOP_K=5`, `RAG_MAX_DISTANCE=0.50`, `RAG_RETRIEVAL_MODE=dense`, `RAG_HYBRID_CANDIDATE_K=20`, `RAG_RRF_K=60`, `RAG_RERANK_CANDIDATE_K=15`, `RAG_RERANK_BATCH_SIZE=8`).
+2. **Retrieval Modes (`app/vector_store.py`, `app/hybrid_search.py`, `app/reranker.py`):**
    - `dense` *(default)*: Queries ChromaDB cosine similarity top-`K` candidates and filters by `max_distance`. If zero chunks pass the threshold, `run_rag_query` returns an insufficient-evidence message **without calling the LLM**.
-   - `hybrid`: Combines top-20 **Dense Search** candidates with top-20 pure-Python Turkish **BM25** candidates using **Reciprocal Rank Fusion** (`RRF_score(d) = Σ 1 / (60 + rank(d))`), scoped identically by `doc_id`/`where` filters.
+   - `hybrid`: Combines top-20 **Dense Search** candidates with top-20 pure-Python Turkish **BM25** candidates using **Reciprocal Rank Fusion** (`RRF_score(d) = Σ 1 / (60 + rank(d))`), scoped identically by `--doc-id` / `where` filters.
    - `hybrid-rerank`: Forwards the top-15 RRF candidate pool to the local multilingual Cross-Encoder (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`) and selects the top-5 chunks before applying threshold filtering. Raises `RerankerLoadError` explicitly if the model cannot load (no silent fallback).
-5. **Context Formatting & Answer Generation (`main.py`, `app/llm.py`):** Every retrieved chunk is labeled `[Kanıt i | Kaynak: <file> | Sayfa: <page>]`. A general-purpose system prompt instructs `qwen2.5:3b` to answer strictly from context, cite exact source/page headers, and refuse unsupported claims. Post-processing (`extract_traceable_citations`) lists only citations actually appearing in both the answer and retrieved evidence, keeping retrieved evidence visually separate from generated output.
+3. **Context Formatting & Answer Generation (`main.py`, `app/llm.py`):** Every retrieved chunk is labeled `[Kanıt i | Kaynak: <file> | Sayfa: <page>]`. Post-processing (`extract_traceable_citations`) lists only citations matching both the answer and retrieved evidence, clearly identifying which document and page each citation came from.
 
-### Indexing & Querying Commands
+### CLI Examples (Ingestion & Document-Aware Querying)
 
 ```bash
 source .venv/bin/activate
 
-# Index the KVKK PDF into an isolated ChromaDB path and ask a question interactively (default: dense)
-python main.py --db-path chroma_db_kvkk --pdf data/sample.pdf
+# Ingest a single PDF
+python main.py --ingest ./my_documents/lecture_notes.pdf
 
-# Query using explicit retrieval modes: dense (default), hybrid, or hybrid-rerank
-python main.py --skip-index --db-path chroma_db_kvkk --retrieval-mode dense -q "6698 sayılı Kanunun 3. maddesine göre kişisel veri nasıl tanımlanmaktadır?"
-python main.py --skip-index --db-path chroma_db_kvkk --retrieval-mode hybrid -q "6698 sayılı Kanunun 10. maddesinde düzenlenen aydınlatma yükümlülüğü kapsamında hangi konularda bilgi verilmesi zorunludur?"
-python main.py --skip-index --db-path chroma_db_kvkk --retrieval-mode hybrid-rerank -q "Tablo 2'de metin üreten YZ ile görsel üreten YZ kategorilerinde hangi başlıca yöntemler listelenmektedir?"
+# Ingest multiple PDFs independently
+python main.py --ingest ./my_documents/lecture_notes.pdf ./my_documents/book.pdf
 
-# Custom similarity threshold
-python main.py --skip-index --db-path chroma_db_kvkk --max-distance 0.50 -q "Veri sorumlusu ile veri işleyen kimdir?"
+# List all indexed documents and their doc_ids
+python main.py --list-docs
+
+# Query across all indexed documents
+python main.py -q "Explain the main concepts."
+
+# Query a specific document using its doc_id
+python main.py --doc-id "<DOC_ID>" -q "Explain the main concepts."
+
+# Query with explicit retrieval modes against an isolated DB path
+python main.py --db-path chroma_db_kvkk --retrieval-mode dense -q "6698 sayılı Kanunun 3. maddesine göre kişisel veri nasıl tanımlanmaktadır?"
+python main.py --db-path chroma_db_kvkk --retrieval-mode hybrid -q "6698 sayılı Kanunun 10. maddesinde düzenlenen aydınlatma yükümlülüğü kapsamında hangi konularda bilgi verilmesi zorunludur?"
+python main.py --db-path chroma_db_kvkk --retrieval-mode hybrid-rerank -q "Tablo 2'de metin üreten YZ ile görsel üreten YZ kategorilerinde hangi başlıca yöntemler listelenmektedir?"
+```
+
+### Example Terminal Output (Observed Ingestion Run)
+
+```text
+Opening ChromaDB at './chroma_db'...
+Loading embedding model...
+Empty/unextractable pages in 'sample.pdf': [63]
+
+==================================================
+INGESTION SUMMARY
+==================================================
+- [INDEXED] sample.pdf | doc_id=4c2e01110ad4bfda | pages=63/64 | chunks=299
+    Warning: Skipped empty pages without extractable text: [63]
+Totals -> indexed=1, updated=0, skipped=0, duplicate=0, empty=0, failed=0
+==================================================
+
+==================================================
+INDEXED DOCUMENTS
+==================================================
+- sample.pdf | doc_id=4c2e01110ad4bfda | pages=63 | chunks=299 | hash=8738c491ba99...
+==================================================
+Total chunks in collection: 299
 ```
 
 ## Golden Dataset
@@ -217,25 +267,25 @@ Run the full automated test suite (uses temporary files and temporary ChromaDB d
 python -m unittest discover -s tests -v
 ```
 
-Latest verified suite result: **`47/47 passed` (live Ollama integration included)**. *(When Ollama is unavailable, the live integration test is skipped automatically and the remaining 46 unit tests run.)*
+Latest verified suite result: **53/53 tests passed, 0 failed, 0 skipped. Live Ollama qwen2.5:3b integration included.** *(When Ollama is unavailable, the live integration test is skipped automatically and the remaining 52 unit tests run.)*
 
 ## Known Limitations
 
-- **Hybrid & Reranker LLM evaluation pending:** Phase 3 retrieval modes (`hybrid` and `hybrid-rerank`) have been benchmarked on all 20 KVKK questions in `retrieval_only` mode; a full 20-question LLM answer-quality evaluation (`full_ollama`) on those modes has not yet been completed.
+- **Hybrid & Reranker LLM evaluation pending:** Phase 3/4 retrieval modes (`hybrid` and `hybrid-rerank`) have been benchmarked on all 20 KVKK questions in `retrieval_only` mode; a full 20-question LLM answer-quality evaluation (`full_ollama`) on those modes has not yet been completed.
 - **Unanswerable domain-adjacent queries pass cosine threshold:** On the 64-page KVKK guide, recurring legal terminology keeps cosine distances below `0.50` even for out-of-scope KVKK trap queries (`q18–q20`), leaving rejection dependent on LLM abstention rather than pre-LLM distance thresholding.
 - **Cross-Encoder CPU latency:** Reranking 15 candidates with `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (`batch_size=8`) adds ~`330–500 ms` per query on CPU (~`1.05–1.5 s` cold local cache load, ~`145–170 MB` additional RSS).
 - **Borderless visual tables:** Tables without vector grid lines (such as *Tablo 1* and *Tablo 2* in the KVKK guide) are extracted as ordered text blocks rather than `[TABLO]` Markdown grids by PyMuPDF `find_tables()`.
 - **No OCR for scanned PDFs:** Image-only PDFs without an extractable text layer raise a `ValueError` (blank page `[63]` in the KVKK guide is safely skipped and reported).
 - **Heuristic evaluation limits:** Automated `Recall@K` uses normalized substring matching against Golden Dataset evidence snippets, `Answer Support` uses lexical/numeric overlap rather than semantic NLI/human judging.
-- **Terminal-only interface:** Dynamic PDF upload, user management, multi-user isolation, and web chat UI are not implemented yet.
+- **Terminal-only interface:** Browser-based PDF upload, authentication, multi-user isolation, and web chat UI are not implemented yet.
 
 ## Planned Features / Roadmap
 
 > The items below are **planned future improvements and are not yet implemented** in the current codebase:
 
-- **Full Phase 3 LLM Evaluation:** Complete 20-question `full_ollama` answer-quality benchmarking for `hybrid` and `hybrid-rerank` modes.
-- **Dynamic PDF Upload:** Allow users to upload new PDF documents dynamically at runtime rather than relying solely on local CLI arguments.
-- **User Management & Multi-user Document Isolation:** User accounts, authentication, and separated per-user/workspace collections.
+- **Full Phase 3/4 LLM Evaluation:** Complete 20-question `full_ollama` answer-quality benchmarking for `hybrid` and `hybrid-rerank` modes.
+- **Web PDF Upload API / UI:** Expose dynamic ingestion behind a web backend so users can upload PDFs from a browser rather than CLI paths.
+- **Authentication & Multi-user Document Isolation:** User accounts and isolated per-user workspaces/collections.
 - **Web-based Chat Interface:** Provide a browser-based conversational UI alongside source previews.
 - **AI Study Assistant Features:** Add document summaries, quizzes, and flashcards generation workflows.
 
