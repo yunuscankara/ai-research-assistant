@@ -3,6 +3,11 @@ __pycache__/
 *.py[cod]
 .DS_Store
 .env
+.idea/
 chroma_db/
 chroma_db_kvkk/
 data/*.pdf
+data/uploads/
+frontend/node_modules/
+frontend/.next/
+frontend/out/

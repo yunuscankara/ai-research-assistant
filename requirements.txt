@@ -3,3 +3,5 @@ pypdf
 PyMuPDF
 requests
 sentence-transformers
+fastapi
+python-multipart

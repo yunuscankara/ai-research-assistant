@@ -38,6 +38,14 @@ class AppConfig:
     eval_results_path: str = os.getenv(
         "EVAL_RESULTS_PATH", "eval/results/evaluation_report.json"
     )
+    upload_dir: str = os.getenv("RAG_UPLOAD_DIR", "./data/uploads")
+    cors_origins: tuple[str, ...] = tuple(
+        origin.strip()
+        for origin in os.getenv(
+            "RAG_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",")
+        if origin.strip()
+    )
 
 
 DEFAULT_CONFIG = AppConfig()

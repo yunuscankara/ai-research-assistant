@@ -6,7 +6,7 @@ A local Retrieval-Augmented Generation (RAG) assistant that enables users to ask
 
 **AI Research Assistant** is a RAG-based AI assistant built to answer natural-language questions from indexed PDF documents while showing exact source filenames and page numbers. Rather than relying on unconstrained LLM generation, the current system focuses on extraction quality, bounded Turkish-aware chunking, cosine similarity filtering, unanswerable-query handling, and automated RAG evaluation.
 
-> **Scope Notice:** This repository provides a local CLI backend for dynamic PDF ingestion (`--ingest`), document lifecycle management (`--list-docs`, `--doc-info`, `--delete-doc`, `--reindex-doc`, `--check-docs`), and document-aware RAG querying (`--doc-id <DOC_ID>` or across all indexed documents). **Authentication**, **multi-user isolation**, **browser-based PDF upload**, and a **web chat interface** are **not yet implemented** and are tracked under [Planned Features / Roadmap](#planned-features--roadmap). All embedding, reranking, and LLM models run locally without paid external APIs.
+> **Scope Notice:** This repository provides both a local RAG CLI (`main.py`) and a minimal single-user web application (**AI Study Assistant**: FastAPI backend in `app/api/` + Next.js frontend in `frontend/`) for uploading PDFs, selecting a single document or searching across all indexed documents, and asking questions with traceable page citations. **Authentication**, **multi-user isolation**, **OCR for scanned PDFs**, and **study workflows (summaries, quizzes, flashcards)** are **not yet implemented** and are tracked under [Planned Features / Roadmap](#planned-features--roadmap). All embedding, reranking, and LLM models run locally without paid external APIs.
 
 ### Demo Document
 
@@ -39,15 +39,13 @@ The current demonstration and benchmark suite use the official publication of th
 
 ## Tech Stack
 
-Verified directly against `requirements.txt` and source code:
+Verified directly against `requirements.txt`, `frontend/package.json`, and source code:
 
-- **Python** (3.10+)
-- **PyMuPDF** (`pymupdf`, with `pypdf` fallback)
-- **ChromaDB** (`chromadb`)
-- **Hugging Face Sentence Transformers** (`sentence-transformers` — bi-encoder & `CrossEncoder`)
-- **Ollama** (local HTTP API via `requests`)
-- **Qwen2.5:3b** (`qwen2.5:3b`)
-- **unittest** (Python standard library test framework)
+- **Backend:** Python (3.10+), **FastAPI** (`fastapi`, `python-multipart`), **Pydantic**, **Uvicorn**
+- **Frontend:** **Next.js** (App Router), **React**, **TypeScript**, **Tailwind CSS**
+- **PDF Processing:** **PyMuPDF** (`pymupdf`, with `pypdf` fallback)
+- **Vector Store & Embeddings:** **ChromaDB** (`chromadb`), **Hugging Face Sentence Transformers** (`sentence-transformers` — bi-encoder & `CrossEncoder`)
+- **LLM & Tests:** **Ollama** (local HTTP API via `requests`), **Qwen2.5:3b** (`qwen2.5:3b`), Python `unittest` + ESLint + `tsc`
 
 ## Architecture
 
@@ -55,6 +53,7 @@ Verified directly against `requirements.txt` and source code:
 ai-research-assistant/
 ├── app/
 │   ├── __init__.py
+│   ├── api/               # FastAPI web layer (health, documents, chat, schemas)
 │   ├── config.py          # Centralized environment-backed configuration
 │   ├── pdf_reader.py      # PDF validation, PyMuPDF text/table extraction + pypdf fallback
 │   ├── chunker.py         # Bounded word/sentence/table-aware Turkish chunking
@@ -66,6 +65,7 @@ ai-research-assistant/
 │   ├── reranker.py        # Local Cross-Encoder reranking (mmarco-mMiniLMv2-L12-H384-v1)
 │   ├── llm.py             # Document-independent Ollama prompt, health check & inference
 │   └── evaluation.py      # Independent Retrieval & Answer Quality evaluation runner
+├── frontend/              # Next.js + TypeScript + Tailwind CSS minimal web UI
 ├── eval/
 │   ├── golden_dataset.json
 │   └── results/
@@ -73,6 +73,7 @@ ai-research-assistant/
 │       ├── hybrid_evaluation_report.json
 │       └── reranker_evaluation_report.json
 ├── tests/
+│   ├── test_api.py
 │   ├── test_chunker.py
 │   ├── test_pdf_reader.py
 │   ├── test_vector_store.py
@@ -269,6 +270,65 @@ python -m app.evaluation --top-k 5 --max-distance 0.50 --output eval/results/eva
   - `Unanswerable Rejection Rate`: `0.6667` (`Pre-LLM Threshold Rejection`: `0.0000`)
   - `Unsupported numerical claims`: `0`
 
+## Web Application (Local FastAPI + Next.js)
+
+Run the local **AI Study Assistant** web interface (`http://localhost:3000`) backed by the FastAPI server (`http://localhost:8000`) using `hybrid-rerank` retrieval internally.
+
+### Prerequisites
+
+1. Create/activate the Python environment and install backend dependencies:
+   ```bash
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+2. Ensure Ollama is running with the configured model:
+   ```bash
+   ollama pull qwen2.5:3b
+   ollama serve
+   ```
+3. Install frontend dependencies once:
+   ```bash
+   cd frontend
+   npm install
+   cd ..
+   ```
+
+### 1. Start the FastAPI Backend
+
+```bash
+.venv/bin/uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+```
+
+- Embedding (`paraphrase-multilingual-MiniLM-L12-v2`) and Cross-Encoder reranker (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`) models are loaded **once** during FastAPI lifespan startup.
+- Uploaded PDFs are saved under `RAG_UPLOAD_DIR` (default `./data/uploads`, gitignored) and indexed into `CHROMA_DB_PATH` (default `./chroma_db`).
+- Available API endpoints:
+  - `GET /api/health`
+  - `POST /api/documents/upload`
+  - `GET /api/documents`
+  - `GET /api/documents/{doc_id}`
+  - `DELETE /api/documents/{doc_id}`
+  - `POST /api/chat`
+
+### 2. Start the Next.js Frontend
+
+In a second terminal:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). To point the frontend at a different backend URL, set `NEXT_PUBLIC_API_BASE_URL` (defaults to `http://localhost:8000`).
+
+Frontend verification commands:
+
+```bash
+cd frontend
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
 ## Ollama Setup
 
 1. Install Ollama from [ollama.com](https://ollama.com).
@@ -294,7 +354,7 @@ Run the full automated test suite (uses temporary files and temporary ChromaDB d
 python -m unittest discover -s tests -v
 ```
 
-Latest verified suite result: **59/59 tests passed, 0 failed, 0 skipped. Live Ollama qwen2.5:3b integration included.** *(When Ollama is unavailable, the live integration test is skipped automatically and the remaining 58 unit tests run.)*
+Latest verified suite result: **65/65 tests passed, 0 failed, 0 skipped. Live Ollama qwen2.5:3b integration included.** *(When Ollama is unavailable, the live integration test is skipped automatically and the remaining 64 unit tests run.)*
 
 ## Known Limitations
 
@@ -305,16 +365,15 @@ Latest verified suite result: **59/59 tests passed, 0 failed, 0 skipped. Live Ol
 - **No OCR for scanned PDFs:** Image-only PDFs without an extractable text layer raise a `ValueError` (blank page `[63]` in the KVKK guide is safely skipped and reported).
 - **Heuristic evaluation limits:** Automated `Recall@K` uses normalized substring matching against Golden Dataset evidence snippets, `Answer Support` uses lexical/numeric overlap rather than semantic NLI/human judging.
 - **Manual cleanup on re-indexed `doc_id` changes:** Modifying a PDF updates its SHA-256 hash and therefore produces a new `doc_id` while safely removing old chunks; `--check-docs` flags missing original PDF paths as warnings without auto-deleting indexed records.
-- **Terminal-only interface:** Browser-based PDF upload, authentication, multi-user isolation, and web chat UI are not implemented yet.
+- **Single-user local MVP:** Authentication, multi-user document isolation, and user management are not implemented in the current web application.
 
 ## Planned Features / Roadmap
 
 > The items below are **planned future improvements and are not yet implemented** in the current codebase:
 
 - **Full Phase 3/4 LLM Evaluation:** Complete 20-question `full_ollama` answer-quality benchmarking for `hybrid` and `hybrid-rerank` modes.
-- **Web PDF Upload API / UI:** Expose dynamic ingestion behind a web backend so users can upload PDFs from a browser rather than CLI paths.
+- **OCR Support:** Add optional OCR fallback for scanned image-only PDFs.
 - **Authentication & Multi-user Document Isolation:** User accounts and isolated per-user workspaces/collections.
-- **Web-based Chat Interface:** Provide a browser-based conversational UI alongside source previews.
 - **AI Study Assistant Features:** Add document summaries, quizzes, and flashcards generation workflows.
 
 ## Author
