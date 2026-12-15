@@ -3,6 +3,14 @@ import re
 import sys
 
 from app.config import DEFAULT_CONFIG
+from app.document_manager import (
+    DocumentNotFoundError,
+    check_documents_integrity,
+    delete_document,
+    get_document_details,
+    list_documents,
+    reindex_document,
+)
 from app.embedding import generate_embeddings, load_embedding_model
 from app.hybrid_search import (
     build_where_filter,
@@ -324,7 +332,66 @@ def _parse_args(argv: list[str] | None = None):
         default=None,
         help="Optional document ID filter (can be passed multiple times).",
     )
-    return parser.parse_args(argv)
+    management_group = parser.add_mutually_exclusive_group()
+    management_group.add_argument(
+        "--doc-info",
+        dest="doc_info_id",
+        type=str,
+        default=None,
+        help="Show detailed metadata and warnings for an indexed document ID.",
+    )
+    management_group.add_argument(
+        "--delete-doc",
+        dest="delete_doc_id",
+        type=str,
+        default=None,
+        help="Safely delete an indexed document and its vector chunks (requires --confirm).",
+    )
+    management_group.add_argument(
+        "--reindex-doc",
+        dest="reindex_doc_id",
+        type=str,
+        default=None,
+        help="Re-validate and re-index a single existing document by its doc_id.",
+    )
+    management_group.add_argument(
+        "--check-docs",
+        action="store_true",
+        help="Run a read-only document integrity and consistency check on ChromaDB.",
+    )
+    parser.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Explicitly confirm destructive --delete-doc removal from ChromaDB.",
+    )
+    args = parser.parse_args(argv)
+
+    has_exclusive_mgmt = bool(
+        args.doc_info_id or args.delete_doc_id or args.reindex_doc_id or args.check_docs
+    )
+    if args.confirm and not args.delete_doc_id:
+        parser.error("--confirm can only be used together with --delete-doc.")
+    if has_exclusive_mgmt and (args.ingest_paths or args.list_docs or args.query is not None):
+        parser.error(
+            "--doc-info, --delete-doc, --reindex-doc, and --check-docs cannot be combined with --ingest, --list-docs, or --query."
+        )
+    if args.pdf_paths and (args.doc_info_id or args.delete_doc_id or args.check_docs):
+        parser.error("--pdf cannot be combined with --doc-info, --delete-doc, or --check-docs.")
+    if args.pdf_paths and args.reindex_doc_id and len(args.pdf_paths) > 1:
+        parser.error("--reindex-doc accepts at most one --pdf path override.")
+
+    return args
+
+
+def _format_file_size(size_bytes: int | None) -> str:
+    """Format byte size into readable units or N/A if unavailable."""
+    if size_bytes is None:
+        return "N/A"
+    if size_bytes < 1024:
+        return f"{size_bytes} B"
+    if size_bytes < 1024 * 1024:
+        return f"{size_bytes / 1024:.1f} KB"
+    return f"{size_bytes / (1024 * 1024):.2f} MB"
 
 
 def _print_ingestion_report(batch_result: dict) -> None:
@@ -373,14 +440,69 @@ def _print_indexed_documents(documents: list[dict]) -> None:
     print("INDEXED DOCUMENTS")
     print("=" * 50)
     if not documents:
-        print("No documents are currently indexed.")
+        print(
+            "No documents are currently indexed. "
+            "Use 'python main.py --ingest <path/to/file.pdf>' to add documents."
+        )
     else:
         for doc in documents:
+            size_str = _format_file_size(doc.get("file_size_bytes"))
+            indexed_at = doc.get("indexed_at") or "N/A"
+            status = doc.get("status") or "indexed"
             print(
                 f"- {doc['document_name']} | doc_id={doc['doc_id']} | "
                 f"pages={doc['page_count']} | chunks={doc['chunk_count']} | "
-                f"hash={doc['file_hash'][:12]}..."
+                f"size={size_str} | status={status} | indexed_at={indexed_at}"
             )
+    print("=" * 50)
+
+
+def _print_document_details(details: dict) -> None:
+    """Display comprehensive metadata and ingestion warnings for a single document."""
+    print("\n" + "=" * 50)
+    print("DOCUMENT DETAILS")
+    print("=" * 50)
+    print(f"Document Name    : {details['document_name']}")
+    print(f"Document ID      : {details['doc_id']}")
+    print(f"File Hash        : {details['file_hash'] or 'N/A'}")
+    print(
+        f"Pages            : {details['page_count']} "
+        f"(extracted chunks cover {details.get('extracted_page_count', details['page_count'])} pages)"
+    )
+    print(f"Chunk Count      : {details['chunk_count']}")
+    print(f"File Size        : {_format_file_size(details.get('file_size_bytes'))}")
+    print(
+        f"Source Path      : {details.get('source_path') or 'N/A'} "
+        f"(on disk: {'yes' if details.get('source_exists') else 'no/unknown'})"
+    )
+    print(f"Status           : {details.get('status') or 'N/A'}")
+    print(f"Indexed At       : {details.get('indexed_at') or 'N/A'}")
+    print(f"Last Updated At  : {details.get('last_updated_at') or 'N/A'}")
+    warnings = details.get("extraction_warnings") or []
+    if warnings:
+        print("Extraction Warnings:")
+        for warning in warnings:
+            print(f"  - {warning}")
+    else:
+        print("Extraction Warnings: None")
+    print("=" * 50)
+
+
+def _print_integrity_report(report: dict) -> None:
+    """Display read-only document integrity check findings."""
+    print("\n" + "=" * 50)
+    print("DOCUMENT INTEGRITY CHECK (READ-ONLY)")
+    print("=" * 50)
+    print(f"Healthy          : {report['healthy']}")
+    print(f"Total Documents  : {report['total_documents']}")
+    print(f"Total Chunks     : {report['total_chunks']}")
+    issues = report.get("issues") or []
+    if not issues:
+        print("Issues           : None detected.")
+    else:
+        print(f"Issues Detected  : {len(issues)}")
+        for issue in issues:
+            print(f"  - [{issue['type']}] {issue['detail']}")
     print("=" * 50)
 
 
@@ -389,12 +511,86 @@ def main(argv: list[str] | None = None) -> int:
     ingest_targets: list[str] = []
     if args.ingest_paths:
         ingest_targets.extend(args.ingest_paths)
-    if args.pdf_paths:
+    if args.pdf_paths and not args.reindex_doc_id:
         ingest_targets.extend(args.pdf_paths)
 
     try:
         print(f"Opening ChromaDB at '{args.db_path}'...")
         collection = create_vector_store(persist_directory=args.db_path)
+
+        if args.doc_info_id:
+            details = get_document_details(collection, args.doc_info_id)
+            _print_document_details(details)
+            return 0
+
+        if args.delete_doc_id:
+            details = get_document_details(collection, args.delete_doc_id)
+            if not args.confirm:
+                _print_document_details(details)
+                print(
+                    "Deletion NOT executed (missing --confirm). Original PDF files on disk are never deleted.\n"
+                    f"To confirm removing ONLY this document's {details['chunk_count']} chunk(s) from ChromaDB, run:\n"
+                    f'  python main.py --db-path {args.db_path} --delete-doc "{details["doc_id"]}" --confirm'
+                )
+                return 1
+
+            del_report = delete_document(collection, args.delete_doc_id)
+            print("\n" + "=" * 50)
+            print("DOCUMENT DELETION REPORT")
+            print("=" * 50)
+            print(f"Status           : {del_report['status'].upper()}")
+            print(f"Document Name    : {del_report['document_name']}")
+            print(f"Document ID      : {del_report['doc_id']}")
+            print(f"Chunks Deleted   : {del_report['chunks_deleted']}")
+            print(f"Remaining Chunks : {del_report['remaining_for_doc_id']} (for deleted doc_id)")
+            print(
+                f"Collection Total : {del_report['collection_total_before']} -> "
+                f"{del_report['collection_total_after']}"
+            )
+            print("=" * 50)
+            return 0
+
+        if args.reindex_doc_id:
+            print("Loading embedding model...")
+            model = load_embedding_model()
+            override_pdf = args.pdf_paths[0] if args.pdf_paths else None
+            reindex_report = reindex_document(
+                collection=collection,
+                doc_id=args.reindex_doc_id,
+                model=model,
+                pdf_path=override_pdf,
+                chunk_size=DEFAULT_CONFIG.chunk_size,
+                overlap=DEFAULT_CONFIG.chunk_overlap,
+                max_file_size_mb=args.max_size_mb,
+                max_pages=args.max_pages,
+            )
+            print("\n" + "=" * 50)
+            print("DOCUMENT RE-INDEX REPORT")
+            print("=" * 50)
+            print(f"Status           : {reindex_report['status'].upper()}")
+            print(f"Document Name    : {reindex_report['document_name']}")
+            print(
+                f"Document ID      : {reindex_report['doc_id']}"
+                + (
+                    f" -> {reindex_report['new_doc_id']}"
+                    if reindex_report["new_doc_id"] != reindex_report["doc_id"]
+                    else ""
+                )
+            )
+            print(
+                f"Chunk Count      : {reindex_report['old_chunk_count']} -> "
+                f"{reindex_report['new_chunk_count']}"
+            )
+            print(f"Details          : {reindex_report['message']}")
+            for warning in reindex_report.get("warnings") or []:
+                print(f"  Warning: {warning}")
+            print("=" * 50)
+            return 0
+
+        if args.check_docs:
+            integrity_report = check_documents_integrity(collection)
+            _print_integrity_report(integrity_report)
+            return 0 if integrity_report["healthy"] else 1
 
         model = None
         has_ingestion_failures = False
@@ -415,7 +611,7 @@ def main(argv: list[str] | None = None) -> int:
             has_ingestion_failures = batch_result["has_failures"]
 
         if args.list_docs:
-            _print_indexed_documents(list_indexed_documents(collection))
+            _print_indexed_documents(list_documents(collection))
 
         print(f"Total chunks in collection: {collection.count()}")
 
@@ -516,7 +712,7 @@ def main(argv: list[str] | None = None) -> int:
         print("=" * 50)
         return 1 if has_ingestion_failures else 0
 
-    except (FileNotFoundError, ValueError, RuntimeError) as error:
+    except (FileNotFoundError, ValueError, RuntimeError, DocumentNotFoundError) as error:
         print(f"\nError: {error}")
         return 1
 

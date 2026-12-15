@@ -137,6 +137,9 @@ def ingest_pdf(
         source=source_name,
         doc_hash=doc_hash,
         source_path=safe_source_path,
+        file_size_bytes=size_bytes,
+        total_pages=extraction_report["total_pages"],
+        warnings=warnings,
     )
 
     return {
@@ -144,9 +147,12 @@ def ingest_pdf(
         "doc_id": store_info["doc_id"],
         "document_name": source_name,
         "source": source_name,
+        "source_path": safe_source_path,
         "doc_hash": doc_hash,
         "file_hash": doc_hash,
         "file_size_bytes": size_bytes,
+        "indexed_at": store_info.get("indexed_at"),
+        "last_updated_at": store_info.get("last_updated_at"),
         "chunks_indexed": len(chunks) if store_info["stored"] else 0,
         "stale_removed": store_info["stale_removed"],
         "pages_count": len(pages),

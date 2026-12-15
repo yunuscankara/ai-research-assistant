@@ -6,7 +6,7 @@ A local Retrieval-Augmented Generation (RAG) assistant that enables users to ask
 
 **AI Research Assistant** is a RAG-based AI assistant built to answer natural-language questions from indexed PDF documents while showing exact source filenames and page numbers. Rather than relying on unconstrained LLM generation, the current system focuses on extraction quality, bounded Turkish-aware chunking, cosine similarity filtering, unanswerable-query handling, and automated RAG evaluation.
 
-> **Scope Notice:** This repository provides a local CLI backend for dynamic PDF ingestion (`python main.py --ingest <file.pdf> ...`) and document-aware RAG querying (`--doc-id <DOC_ID>` or across all indexed documents). **Authentication**, **multi-user isolation**, **browser-based PDF upload**, and a **web chat interface** are **not yet implemented** and are tracked under [Planned Features / Roadmap](#planned-features--roadmap). All embedding, reranking, and LLM models run locally without paid external APIs.
+> **Scope Notice:** This repository provides a local CLI backend for dynamic PDF ingestion (`--ingest`), document lifecycle management (`--list-docs`, `--doc-info`, `--delete-doc`, `--reindex-doc`, `--check-docs`), and document-aware RAG querying (`--doc-id <DOC_ID>` or across all indexed documents). **Authentication**, **multi-user isolation**, **browser-based PDF upload**, and a **web chat interface** are **not yet implemented** and are tracked under [Planned Features / Roadmap](#planned-features--roadmap). All embedding, reranking, and LLM models run locally without paid external APIs.
 
 ### Demo Document
 
@@ -24,7 +24,8 @@ The current demonstration and benchmark suite use the official publication of th
 - **PDF validation & extraction (`app/pdf_reader.py`):** Enforces non-empty `.pdf` files, `%PDF-` header checks, encrypted/corrupted checks, and configurable file size/page limits (`RAG_MAX_PDF_SIZE_MB=50`, `RAG_MAX_PDF_PAGES=500`), using PyMuPDF with `pypdf` fallback and explicit empty/failed page warnings.
 - **Text & table-aware chunking (`app/chunker.py`):** Bounded Turkish-aware splitting preserving word boundaries, ordinals, Markdown `[TABLO]` structure, and headers across chunks.
 - **Batched Hugging Face embeddings (`app/embedding.py`):** L2-normalized 384-dimensional embeddings via `sentence-transformers` (`paraphrase-multilingual-MiniLM-L12-v2`) with bounded batching (`RAG_EMBEDDING_BATCH_SIZE=32`).
-- **ChromaDB document-aware storage (`app/vector_store.py`):** Persistent local vector store with stable `doc_id`s, document-specific chunk IDs (`<doc_id>_chunk_<i>`), and `--list-docs` / `--doc-id` filtering.
+- **ChromaDB document-aware storage (`app/vector_store.py`):** Persistent local vector store with stable `doc_id`s, document-specific chunk IDs (`<doc_id>_chunk_<i>`), and lifecycle metadata (`indexed_at`, `last_updated_at`, `file_size_bytes`, `status`, `extraction_warnings`).
+- **Document management (`app/document_manager.py`):** List documents (`--list-docs`), inspect document details and warnings (`--doc-info`), safely delete exact documents (`--delete-doc ... --confirm`), conditionally re-index updated PDFs (`--reindex-doc`), and run read-only consistency audits (`--check-docs`).
 - **Hybrid Search (BM25 + Dense + RRF):** Pure-Python Turkish-aware Okapi BM25 lexical search combined with ChromaDB Dense Search (top-20 each) via Reciprocal Rank Fusion (`k=60`) while preserving `doc_id` isolation.
 - **Cross-Encoder Reranking:** Local multilingual reranking using `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` over the top-15 RRF candidate pool to produce top-5 evidence without external paid APIs.
 - **Configurable CLI Retrieval Modes:** Supports `--retrieval-mode dense` (default), `--retrieval-mode hybrid`, and `--retrieval-mode hybrid-rerank`, plus `--doc-id` filtering.
@@ -60,6 +61,7 @@ ai-research-assistant/
 │   ├── embedding.py       # SentenceTransformer loader & batched L2 embeddings
 │   ├── vector_store.py    # Persistent multi-doc ChromaDB, hash lookup & filtering
 │   ├── ingestion.py       # Dynamic PDF ingestion workflow & batch error isolation
+│   ├── document_manager.py # Reusable list/info/delete/reindex/integrity operations
 │   ├── hybrid_search.py   # Pure-Python Turkish BM25 + RRF fusion + doc_id filtering
 │   ├── reranker.py        # Local Cross-Encoder reranking (mmarco-mMiniLMv2-L12-H384-v1)
 │   ├── llm.py             # Document-independent Ollama prompt, health check & inference
@@ -75,6 +77,7 @@ ai-research-assistant/
 │   ├── test_pdf_reader.py
 │   ├── test_vector_store.py
 │   ├── test_ingestion.py
+│   ├── test_document_management.py
 │   ├── test_rag_pipeline.py
 │   ├── test_hybrid_search.py
 │   ├── test_reranker.py
@@ -111,8 +114,19 @@ Before extraction and embedding, `validate_pdf_file` and `extract_document_with_
 ### Storage Configuration & Document Metadata
 
 Every indexed chunk persists in ChromaDB (`CHROMA_DB_PATH`, default `./chroma_db`; `CHROMA_COLLECTION_NAME`, default `research_documents`) using ID `<doc_id>_chunk_<chunk_index>` and metadata fields:
-- `doc_id`, `document_name` (`source`), `file_hash` (`doc_hash`), `page_number`, `chunk_index`, and sanitized `source_path`.
+- `doc_id`, `document_name` (`source`), `file_hash` (`doc_hash`), `page_number`, `chunk_index`, sanitized `source_path`, `file_size_bytes`, `indexed_at`, `last_updated_at`, `status`, and serialized `extraction_warnings`.
+- Legacy collections lacking Phase 5 fields (such as older pre-Phase 5 databases) report missing fields cleanly as `N/A` rather than inventing values.
 - **Duplicate & Update Rules:** Re-ingesting an unchanged file skips embedding (`skipped`); ingesting an identical file copy at another path is caught by SHA-256 hash (`duplicate`); modifying a file replaces only its own stale chunks (`updated`) while leaving all other indexed documents intact.
+
+## Document Management System
+
+Implemented cleanly in `app/document_manager.py` (CLI-independent functions ready for future FastAPI integration) and exposed via `main.py`:
+
+- **List Documents (`--list-docs`):** Shows all indexed PDFs with `document_name`, `doc_id`, `page_count`, `chunk_count`, `file_size`, `status`, and `indexed_at` (or an informative empty state).
+- **View Document Details (`--doc-info "<DOC_ID>"`):** Displays full hash, page coverage, chunk count, file size, on-disk source availability, timestamps, and retained extraction warnings.
+- **Safe Document Deletion (`--delete-doc "<DOC_ID>" --confirm`):** Deletes **only** the exact chunks belonging to `<DOC_ID>` and verifies post-deletion removal (`remaining == 0`). Without `--confirm`, displays the document's details and exits without modifying ChromaDB. Original PDF files on disk and unrelated documents are never touched.
+- **Re-index Existing Document (`--reindex-doc "<DOC_ID>"`):** Re-validates the original PDF and checks its SHA-256 hash. Skips embedding if unchanged; if modified, replaces only `<DOC_ID>`'s chunks, preserves original `indexed_at`, updates `last_updated_at`, and reports old vs new chunk counts. If the original PDF is missing, existing ChromaDB records are preserved and a clear error is returned.
+- **Read-Only Integrity Audit (`--check-docs`):** Scans ChromaDB read-only for missing/conflicting metadata, orphaned chunks, duplicate chunk indices, duplicate SHA-256 hashes across `doc_id`s, invalid page numbers, and missing source PDFs on disk without modifying any data.
 
 ## RAG Pipeline & CLI Usage
 
@@ -136,6 +150,19 @@ python main.py --ingest ./my_documents/lecture_notes.pdf ./my_documents/book.pdf
 
 # List all indexed documents and their doc_ids
 python main.py --list-docs
+
+# View full details and retained warnings for a specific document
+python main.py --doc-info "<DOC_ID>"
+
+# Run a read-only integrity check across all ChromaDB records
+python main.py --check-docs
+
+# Re-index an existing document (skips if unchanged; updates only that document if modified)
+python main.py --reindex-doc "<DOC_ID>"
+
+# Preview deletion safely without --confirm, then confirm exact document removal
+python main.py --delete-doc "<DOC_ID>"
+python main.py --delete-doc "<DOC_ID>" --confirm
 
 # Query across all indexed documents
 python main.py -q "Explain the main concepts."
@@ -267,7 +294,7 @@ Run the full automated test suite (uses temporary files and temporary ChromaDB d
 python -m unittest discover -s tests -v
 ```
 
-Latest verified suite result: **53/53 tests passed, 0 failed, 0 skipped. Live Ollama qwen2.5:3b integration included.** *(When Ollama is unavailable, the live integration test is skipped automatically and the remaining 52 unit tests run.)*
+Latest verified suite result: **59/59 tests passed, 0 failed, 0 skipped. Live Ollama qwen2.5:3b integration included.** *(When Ollama is unavailable, the live integration test is skipped automatically and the remaining 58 unit tests run.)*
 
 ## Known Limitations
 
@@ -277,6 +304,7 @@ Latest verified suite result: **53/53 tests passed, 0 failed, 0 skipped. Live Ol
 - **Borderless visual tables:** Tables without vector grid lines (such as *Tablo 1* and *Tablo 2* in the KVKK guide) are extracted as ordered text blocks rather than `[TABLO]` Markdown grids by PyMuPDF `find_tables()`.
 - **No OCR for scanned PDFs:** Image-only PDFs without an extractable text layer raise a `ValueError` (blank page `[63]` in the KVKK guide is safely skipped and reported).
 - **Heuristic evaluation limits:** Automated `Recall@K` uses normalized substring matching against Golden Dataset evidence snippets, `Answer Support` uses lexical/numeric overlap rather than semantic NLI/human judging.
+- **Manual cleanup on re-indexed `doc_id` changes:** Modifying a PDF updates its SHA-256 hash and therefore produces a new `doc_id` while safely removing old chunks; `--check-docs` flags missing original PDF paths as warnings without auto-deleting indexed records.
 - **Terminal-only interface:** Browser-based PDF upload, authentication, multi-user isolation, and web chat UI are not implemented yet.
 
 ## Planned Features / Roadmap
