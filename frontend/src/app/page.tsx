@@ -6,17 +6,21 @@ import {
   deleteDocument,
   fetchDocuments,
   fetchHealth,
+  generateDocumentSummary,
   sendChatMessage,
   uploadDocument,
 } from "@/lib/api";
 import type {
   ChatMessageItem,
   DocumentSummary,
+  DocumentSummaryResponse,
   HealthResponse,
   UploadNotice,
+  WorkspaceTab,
 } from "@/types";
 import { ChatArea } from "@/components/ChatArea";
 import { Sidebar } from "@/components/Sidebar";
+import { SummaryArea } from "@/components/SummaryArea";
 
 function createMessageId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -43,6 +47,15 @@ export default function HomePage() {
   const [isSending, setIsSending] = useState(false);
 
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("chat");
+  const [summariesByDocId, setSummariesByDocId] = useState<
+    Record<string, DocumentSummaryResponse>
+  >({});
+  const [summarizingDocId, setSummarizingDocId] = useState<string | null>(null);
+  const [summaryErrorsByDocId, setSummaryErrorsByDocId] = useState<
+    Record<string, string | null>
+  >({});
 
   const applyInitialResults = useCallback(
     (
@@ -161,8 +174,19 @@ export default function HomePage() {
 
     try {
       const result = await deleteDocument(docId);
+      setSummariesByDocId((prev) => {
+        const next = { ...prev };
+        delete next[docId];
+        return next;
+      });
+      setSummaryErrorsByDocId((prev) => {
+        const next = { ...prev };
+        delete next[docId];
+        return next;
+      });
       if (selectedDocId === docId) {
         setSelectedDocId(null);
+        setActiveTab("chat");
       }
       await refreshDocuments();
       setUploadNotice({
@@ -238,10 +262,55 @@ export default function HomePage() {
     }
   };
 
+  const handleSelectDoc = (docId: string | null) => {
+    setSelectedDocId(docId);
+    if (docId === null) {
+      setActiveTab("chat");
+    }
+  };
+
+  const handleGenerateSummary = async (docId: string) => {
+    if (summarizingDocId !== null) {
+      return;
+    }
+
+    setSummarizingDocId(docId);
+    setSummaryErrorsByDocId((prev) => ({ ...prev, [docId]: null }));
+
+    try {
+      const response = await generateDocumentSummary(docId);
+      setBackendUnavailable(false);
+      setSummariesByDocId((prev) => ({ ...prev, [docId]: response }));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 0) {
+        setBackendUnavailable(true);
+      }
+      const friendlyError =
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while generating the summary.";
+      setSummaryErrorsByDocId((prev) => ({ ...prev, [docId]: friendlyError }));
+    } finally {
+      setSummarizingDocId(null);
+    }
+  };
+
   const selectedDocument =
     selectedDocId === null
       ? null
       : documents.find((doc) => doc.document_id === selectedDocId) ?? null;
+
+  const currentSummary =
+    selectedDocument !== null
+      ? summariesByDocId[selectedDocument.document_id] ?? null
+      : null;
+  const currentSummaryError =
+    selectedDocument !== null
+      ? summaryErrorsByDocId[selectedDocument.document_id] ?? null
+      : null;
+  const isGeneratingCurrentSummary =
+    selectedDocument !== null &&
+    summarizingDocId === selectedDocument.document_id;
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-[#fafaf8] text-[#1f2924]">
@@ -255,7 +324,7 @@ export default function HomePage() {
         documentsError={documentsError}
         isMobileOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
-        onSelectDoc={setSelectedDocId}
+        onSelectDoc={handleSelectDoc}
         onUploadFile={(file) => {
           void handleUploadFile(file);
         }}
@@ -280,6 +349,21 @@ export default function HomePage() {
           void retryInitialLoad();
         }}
         onSendMessage={handleSendMessage}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        summaryContent={
+          selectedDocument ? (
+            <SummaryArea
+              selectedDocument={selectedDocument}
+              summary={currentSummary}
+              isGenerating={isGeneratingCurrentSummary}
+              error={currentSummaryError}
+              onGenerateSummary={() => {
+                void handleGenerateSummary(selectedDocument.document_id);
+              }}
+            />
+          ) : null
+        }
       />
     </div>
   );

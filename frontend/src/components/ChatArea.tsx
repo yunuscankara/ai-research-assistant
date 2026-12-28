@@ -1,9 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import type { ChatMessageItem, DocumentSummary, HealthResponse } from "@/types";
+import { useEffect, useRef, type ReactNode } from "react";
+import type {
+  ChatMessageItem,
+  DocumentSummary,
+  HealthResponse,
+  WorkspaceTab,
+} from "@/types";
 import { ChatInput } from "@/components/ChatInput";
 import { ChatMessage } from "@/components/ChatMessage";
+import { DocumentTabs } from "@/components/DocumentTabs";
 
 const SAMPLE_QUESTIONS = [
   "How is [key concept] defined in the text?",
@@ -23,6 +29,9 @@ interface ChatAreaProps {
   onOpenMobileSidebar: () => void;
   onRetryConnection: () => void;
   onSendMessage: (message: string) => Promise<boolean>;
+  activeTab?: WorkspaceTab;
+  onTabChange?: (tab: WorkspaceTab) => void;
+  summaryContent?: ReactNode;
 }
 
 export function ChatArea({
@@ -37,6 +46,9 @@ export function ChatArea({
   onOpenMobileSidebar,
   onRetryConnection,
   onSendMessage,
+  activeTab = "chat",
+  onTabChange,
+  summaryContent,
 }: ChatAreaProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -51,9 +63,12 @@ export function ChatArea({
   const showOllamaWarning =
     !backendUnavailable && health !== null && !health.ollama_available;
 
+  const showSummaryView =
+    selectedDocument !== null && activeTab === "summary" && summaryContent != null;
+
   return (
     <main className="flex min-w-0 flex-1 flex-col bg-[#fafaf8]">
-      <header className="flex items-center justify-between gap-3 border-b border-[#e2e8e3] bg-white px-4 py-3 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e8e3] bg-white px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
@@ -88,6 +103,10 @@ export function ChatArea({
             </span>
           </div>
         </div>
+
+        {selectedDocument !== null && onTabChange && (
+          <DocumentTabs activeTab={activeTab} onTabChange={onTabChange} />
+        )}
       </header>
 
       {(backendUnavailable || showOllamaWarning) && (
@@ -109,81 +128,87 @@ export function ChatArea({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
-        <div className="mx-auto flex max-w-3xl flex-col gap-4">
-          {messages.length === 0 ? (
-            <div className="my-10 rounded-2xl border border-[#e2e8e3] bg-white px-6 py-8 text-center">
-              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[#e7efe9] text-[#4a7860]">
-                <svg
-                  className="h-5 w-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.9}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                </svg>
-              </div>
-              <h2 className="text-lg font-semibold text-[#1f2924]">
-                Welcome to AI Study Assistant
-              </h2>
-              <p className="mt-2 text-sm text-[#4f5f55]">
-                Upload a PDF and ask questions about its contents.
-              </p>
-              <p className="mt-1 text-xs text-[#708076]">
-                {hasDocuments
-                  ? `Ready to answer questions from ${
-                      selectedDocument
-                        ? `"${selectedDocument.document_name}"`
-                        : "all uploaded documents"
-                    } with page citations.`
-                  : "Use the sidebar to upload your first PDF document."}
-              </p>
-
-              <div className="mt-6 border-t border-[#eef2ef] pt-5">
-                <p className="mb-2.5 text-[11px] font-medium uppercase tracking-wider text-[#64756a]">
-                  Example questions
-                </p>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {SAMPLE_QUESTIONS.map((sample) => (
-                    <button
-                      key={sample}
-                      type="button"
-                      onClick={() => onInputTextChange(sample)}
-                      className="rounded-full border border-[#d6e3da] bg-[#f6f9f6] px-3 py-1.5 text-xs text-[#2d4a3a] transition-colors hover:border-[#b7cebe] hover:bg-[#ebf3ed]"
+      {showSummaryView ? (
+        summaryContent
+      ) : (
+        <>
+          <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+            <div className="mx-auto flex max-w-3xl flex-col gap-4">
+              {messages.length === 0 ? (
+                <div className="my-10 rounded-2xl border border-[#e2e8e3] bg-white px-6 py-8 text-center">
+                  <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[#e7efe9] text-[#4a7860]">
+                    <svg
+                      className="h-5 w-5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.9}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
                     >
-                      {sample}
-                    </button>
-                  ))}
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </div>
+                  <h2 className="text-lg font-semibold text-[#1f2924]">
+                    Welcome to AI Study Assistant
+                  </h2>
+                  <p className="mt-2 text-sm text-[#4f5f55]">
+                    Upload a PDF and ask questions about its contents.
+                  </p>
+                  <p className="mt-1 text-xs text-[#708076]">
+                    {hasDocuments
+                      ? `Ready to answer questions from ${
+                          selectedDocument
+                            ? `"${selectedDocument.document_name}"`
+                            : "all uploaded documents"
+                        } with page citations.`
+                      : "Use the sidebar to upload your first PDF document."}
+                  </p>
+
+                  <div className="mt-6 border-t border-[#eef2ef] pt-5">
+                    <p className="mb-2.5 text-[11px] font-medium uppercase tracking-wider text-[#64756a]">
+                      Example questions
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {SAMPLE_QUESTIONS.map((sample) => (
+                        <button
+                          key={sample}
+                          type="button"
+                          onClick={() => onInputTextChange(sample)}
+                          className="rounded-full border border-[#d6e3da] bg-[#f6f9f6] px-3 py-1.5 text-xs text-[#2d4a3a] transition-colors hover:border-[#b7cebe] hover:bg-[#ebf3ed]"
+                        >
+                          {sample}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                messages.map((msg) => <ChatMessage key={msg.id} message={msg} />)
+              )}
+
+              {isSending && (
+                <div className="flex justify-start">
+                  <div className="rounded-2xl rounded-bl-sm border border-[#e2e8e3] bg-white px-4 py-3 text-sm text-[#5d6f64]">
+                    Searching documents and generating an answer...
+                  </div>
+                </div>
+              )}
+
+              <div ref={bottomRef} />
             </div>
-          ) : (
-            messages.map((msg) => <ChatMessage key={msg.id} message={msg} />)
-          )}
+          </div>
 
-          {isSending && (
-            <div className="flex justify-start">
-              <div className="rounded-2xl rounded-bl-sm border border-[#e2e8e3] bg-white px-4 py-3 text-sm text-[#5d6f64]">
-                Searching documents and generating an answer...
-              </div>
-            </div>
-          )}
-
-          <div ref={bottomRef} />
-        </div>
-      </div>
-
-      <ChatInput
-        text={inputText}
-        onTextChange={onInputTextChange}
-        isSending={isSending}
-        hasDocuments={hasDocuments}
-        onSendMessage={onSendMessage}
-      />
+          <ChatInput
+            text={inputText}
+            onTextChange={onInputTextChange}
+            isSending={isSending}
+            hasDocuments={hasDocuments}
+            onSendMessage={onSendMessage}
+          />
+        </>
+      )}
     </main>
   );
 }

@@ -19,6 +19,7 @@ def create_app(
     reranker_model=None,
     load_models: bool = True,
     answer_fn: Callable | None = None,
+    summary_llm_fn: Callable | None = None,
 ) -> FastAPI:
     """Build the FastAPI application reusing the singleton RAG runtime across requests."""
     resolved_config = config or DEFAULT_CONFIG
@@ -28,6 +29,7 @@ def create_app(
         embedding_model=embedding_model,
         reranker_model=reranker_model,
         answer_fn=answer_fn,
+        summary_llm_fn=summary_llm_fn,
     )
 
     @asynccontextmanager

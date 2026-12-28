@@ -25,6 +25,7 @@ class BackendRuntime:
         embedding_model=None,
         reranker_model=None,
         answer_fn: Callable | None = None,
+        summary_llm_fn: Callable | None = None,
     ) -> None:
         self.config = config or DEFAULT_CONFIG
         self.upload_dir = Path(self.config.upload_dir)
@@ -33,6 +34,7 @@ class BackendRuntime:
         self.reranker_model = reranker_model
         self.reranker_error: str | None = None
         self.answer_fn = answer_fn
+        self.summary_llm_fn = summary_llm_fn
         self.store_lock = threading.RLock()
         self._bm25_index: BM25Index | None = None
         self._bm25_dirty: bool = True

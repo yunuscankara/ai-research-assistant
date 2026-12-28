@@ -307,6 +307,7 @@ Run the local **AI Study Assistant** web interface (`http://localhost:3000`) bac
   - `GET /api/documents`
   - `GET /api/documents/{doc_id}`
   - `DELETE /api/documents/{doc_id}`
+  - `POST /api/documents/{doc_id}/summary`
   - `POST /api/chat`
 
 ### 2. Start the Next.js Frontend
@@ -346,6 +347,20 @@ npm run build
    ```
    *(If Ollama is not running, live Ollama tests are automatically skipped.)*
 
+## Phase 7 – PDF Summarization & Document Intelligence
+
+AI Study Assistant supports full-document structured PDF summarization independently from the top-k RAG question-answering pipeline:
+
+- **Chat & Summary Tabs:** Selecting a PDF in the sidebar reveals **Chat** and **Summary** tabs in the main workspace. When no document is selected, the all-documents Chat view remains active without exposing document-specific summarization.
+- **Summary Workflow:** In the **Summary** tab, click **Generate Summary** to analyze the entire source PDF, view staged progress messages, inspect structured sections with verified source page badges (`Page N`), or click **Regenerate Summary**.
+- **Supported Languages:** Automatically detects Turkish or English from the extracted PDF text and generates the summary in the document's original language without auto-translating.
+- **Map-Reduce Architecture (`app/summarization/`):**
+  1. `extractor.py`: Resolves the stored source PDF path and reuses `extract_document_with_report` to extract ordered pages and tables.
+  2. `chunker.py`: Groups pages into context-sized sections (`SummarySectionChunk`) preserving `[Page N]` markers and sentence boundaries, independent of ChromaDB top-5 retrieval.
+  3. `prompts.py` & `summarizer.py`: Runs sequential Map summarization over each section using local Ollama (`qwen2.5:3b`) to respect 8 GB RAM limits, treating PDF text strictly as untrusted data, followed by sequential hierarchical Reduce.
+  4. **Chunk-Scoped Citation Verification:** Each final section and concept's `source_pages` is validated strictly against the actual chunk pages it was derived from; unverified or hallucinated page numbers are omitted.
+- **API Endpoint:** `POST /api/documents/{doc_id}/summary` returns `document_id`, `document_name`, `language`, and `summary` (`overview`, `main_topics`, `sections`, `important_concepts`, `key_findings`, `conclusion`).
+
 ## Running Tests
 
 Run the full automated test suite (uses temporary files and temporary ChromaDB directories):
@@ -354,7 +369,7 @@ Run the full automated test suite (uses temporary files and temporary ChromaDB d
 python -m unittest discover -s tests -v
 ```
 
-Latest verified suite result: **65/65 tests passed, 0 failed, 0 skipped. Live Ollama qwen2.5:3b integration included.** *(When Ollama is unavailable, the live integration test is skipped automatically and the remaining 64 unit tests run.)*
+Latest verified suite result: **81/81 tests passed, 0 failed, 0 skipped. Live Ollama qwen2.5:3b integration (RAG + Summarization) included.** *(When Ollama is unavailable, live integration tests are skipped automatically and all unit/API tests run with mocks.)*
 
 ## Known Limitations
 
@@ -366,6 +381,7 @@ Latest verified suite result: **65/65 tests passed, 0 failed, 0 skipped. Live Ol
 - **Heuristic evaluation limits:** Automated `Recall@K` uses normalized substring matching against Golden Dataset evidence snippets, `Answer Support` uses lexical/numeric overlap rather than semantic NLI/human judging.
 - **Manual cleanup on re-indexed `doc_id` changes:** Modifying a PDF updates its SHA-256 hash and therefore produces a new `doc_id` while safely removing old chunks; `--check-docs` flags missing original PDF paths as warnings without auto-deleting indexed records.
 - **Single-user local MVP:** Authentication, multi-user document isolation, and user management are not implemented in the current web application.
+- **Synchronous summarization & no summary persistence:** `POST /api/documents/{doc_id}/summary` runs as a single synchronous HTTP request (with a 300,000 ms frontend timeout) and sequential Map-Reduce on `qwen2.5:3b`; summaries are kept in client memory during the session and are not persisted to a database.
 
 ## Planned Features / Roadmap
 

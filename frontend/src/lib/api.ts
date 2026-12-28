@@ -3,6 +3,7 @@ import type {
   ChatResponse,
   DocumentDeleteResponse,
   DocumentListResponse,
+  DocumentSummaryResponse,
   DocumentUploadResponse,
   HealthResponse,
 } from "@/types";
@@ -153,5 +154,18 @@ export function sendChatMessage(payload: ChatRequest): Promise<ChatResponse> {
       body: JSON.stringify(payload),
     },
     "Could not get an answer from the assistant.",
+  );
+}
+
+export function generateDocumentSummary(
+  docId: string,
+): Promise<DocumentSummaryResponse> {
+  return requestJson<DocumentSummaryResponse>(
+    `/api/documents/${encodeURIComponent(docId)}/summary`,
+    {
+      method: "POST",
+    },
+    "Failed to generate document summary.",
+    300_000,
   );
 }

@@ -74,3 +74,39 @@ class DocumentDeleteResponse(BaseModel):
     document_name: str | None = None
     chunks_deleted: int
     message: str
+
+
+class SummarySectionItem(BaseModel):
+    """A single structured section in a document summary with verified source pages."""
+
+    title: str
+    content: str
+    source_pages: list[int] = Field(default_factory=list)
+
+
+class SummaryConceptItem(BaseModel):
+    """An important concept or term extracted from the document."""
+
+    term: str
+    definition: str
+    source_pages: list[int] = Field(default_factory=list)
+
+
+class StructuredSummary(BaseModel):
+    """Comprehensive structured summary of an entire PDF document."""
+
+    overview: str
+    main_topics: list[str] = Field(default_factory=list)
+    sections: list[SummarySectionItem] = Field(default_factory=list)
+    important_concepts: list[SummaryConceptItem] = Field(default_factory=list)
+    key_findings: list[str] = Field(default_factory=list)
+    conclusion: str = ""
+
+
+class DocumentSummaryResponse(BaseModel):
+    """Response payload for POST /api/documents/{doc_id}/summary."""
+
+    document_id: str
+    document_name: str
+    language: str
+    summary: StructuredSummary

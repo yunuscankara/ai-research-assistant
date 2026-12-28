@@ -79,3 +79,33 @@ export interface UploadNotice {
   type: "success" | "info" | "error";
   text: string;
 }
+
+export interface SummarySectionItem {
+  title: string;
+  content: string;
+  source_pages: number[];
+}
+
+export interface SummaryConceptItem {
+  term: string;
+  definition: string;
+  source_pages: number[];
+}
+
+export interface StructuredSummary {
+  overview: string;
+  main_topics: string[];
+  sections: SummarySectionItem[];
+  important_concepts: SummaryConceptItem[];
+  key_findings: string[];
+  conclusion: string;
+}
+
+export interface DocumentSummaryResponse {
+  document_id: string;
+  document_name: string;
+  language: string;
+  summary: StructuredSummary;
+}
+
+export type WorkspaceTab = "chat" | "summary";

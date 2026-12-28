@@ -13,6 +13,7 @@ from app.api.schemas.documents import (
     DocumentDetailResponse,
     DocumentListResponse,
     DocumentSummary,
+    DocumentSummaryResponse,
     DocumentUploadResponse,
 )
 from app.document_manager import (
@@ -23,6 +24,18 @@ from app.document_manager import (
 )
 from app.ingestion import ingest_pdf
 from app.pdf_reader import compute_file_hash
+from app.summarization import (
+    EmptyDocumentError,
+    InvalidPDFError,
+    SourcePDFMissingError,
+    SummarizationLLMUnavailableError,
+    SummarizationOutputError,
+    SummarizationTimeoutError,
+    call_ollama_chat,
+    extract_pdf_for_summarization,
+    resolve_document_pdf_path,
+    summarize_pages,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -342,6 +355,78 @@ async def get_document(
         ) from exc
 
 
+def _summarize_doc_sync(
+    runtime: BackendRuntime, doc_id: str
+) -> DocumentSummaryResponse:
+    with runtime.store_lock:
+        details, pdf_path = resolve_document_pdf_path(runtime.collection, doc_id)
+
+    extraction = extract_pdf_for_summarization(
+        pdf_path,
+        max_file_size_mb=runtime.config.max_pdf_size_mb,
+        max_pages=runtime.config.max_pdf_pages,
+    )
+
+    llm_fn = runtime.summary_llm_fn or (
+        lambda msgs: call_ollama_chat(
+            msgs,
+            ollama_url=runtime.config.ollama_url,
+            model_name=runtime.config.ollama_model,
+            timeout=runtime.config.ollama_timeout,
+            temperature=runtime.config.ollama_temperature,
+        )
+    )
+
+    result = summarize_pages(
+        extraction["pages"],
+        document_name=details["document_name"],
+        doc_id=details["doc_id"],
+        llm_fn=llm_fn,
+    )
+    return DocumentSummaryResponse(**result)
+
+
+@router.post("/{doc_id}/summary", response_model=DocumentSummaryResponse)
+async def summarize_document_endpoint(
+    doc_id: str,
+    runtime: BackendRuntime = Depends(get_runtime),
+) -> DocumentSummaryResponse:
+    """Generate a full-document structured summary for an indexed PDF."""
+    try:
+        return await run_in_threadpool(_summarize_doc_sync, runtime, doc_id)
+    except ValueError as exc:
+        if isinstance(exc, (EmptyDocumentError, InvalidPDFError)):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=str(exc),
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except (DocumentNotFoundError, SourcePDFMissingError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except SummarizationTimeoutError as exc:
+        logger.warning("Summarization timed out for doc_id=%s: %s", doc_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Summarization timed out while waiting for the local LLM.",
+        ) from exc
+    except SummarizationLLMUnavailableError as exc:
+        logger.warning("Ollama unavailable during summarization: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Local LLM service (Ollama) is unavailable.",
+        ) from exc
+    except SummarizationOutputError as exc:
+        logger.warning("Malformed summary output for doc_id=%s: %s", doc_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The local LLM returned an invalid summary format. Please try again.",
+        ) from exc
+
+
 def _delete_doc_sync(
     runtime: BackendRuntime, doc_id: str
 ) -> DocumentDeleteResponse:
@@ -379,4 +464,76 @@ async def remove_document(
     except DocumentNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+
+
+def _summarize_doc_sync(
+    runtime: BackendRuntime, doc_id: str
+) -> DocumentSummaryResponse:
+    with runtime.store_lock:
+        details, pdf_path = resolve_document_pdf_path(runtime.collection, doc_id)
+
+    extraction = extract_pdf_for_summarization(
+        pdf_path,
+        max_file_size_mb=runtime.config.max_pdf_size_mb,
+        max_pages=runtime.config.max_pdf_pages,
+    )
+
+    llm_fn = runtime.summary_llm_fn or (
+        lambda msgs: call_ollama_chat(
+            msgs,
+            ollama_url=runtime.config.ollama_url,
+            model_name=runtime.config.ollama_model,
+            timeout=runtime.config.ollama_timeout,
+            temperature=runtime.config.ollama_temperature,
+        )
+    )
+
+    result = summarize_pages(
+        extraction["pages"],
+        document_name=details["document_name"],
+        doc_id=details["doc_id"],
+        llm_fn=llm_fn,
+    )
+    return DocumentSummaryResponse(**result)
+
+
+@router.post("/{doc_id}/summary", response_model=DocumentSummaryResponse)
+async def summarize_document_endpoint(
+    doc_id: str,
+    runtime: BackendRuntime = Depends(get_runtime),
+) -> DocumentSummaryResponse:
+    """Generate a full-document structured summary for an indexed PDF."""
+    try:
+        return await run_in_threadpool(_summarize_doc_sync, runtime, doc_id)
+    except ValueError as exc:
+        if isinstance(exc, (EmptyDocumentError, InvalidPDFError)):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=str(exc),
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except (DocumentNotFoundError, SourcePDFMissingError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
+    except SummarizationTimeoutError as exc:
+        logger.warning("Summarization timed out for doc_id=%s: %s", doc_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Summarization timed out while waiting for the local LLM.",
+        ) from exc
+    except SummarizationLLMUnavailableError as exc:
+        logger.warning("Ollama unavailable during summarization: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Local LLM service (Ollama) is unavailable.",
+        ) from exc
+    except SummarizationOutputError as exc:
+        logger.warning("Malformed summary output for doc_id=%s: %s", doc_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The local LLM returned an invalid summary format. Please try again.",
         ) from exc
